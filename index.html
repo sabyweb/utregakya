@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en" data-api="https://mumbai-local-hours.amusingislet6.chatgpt.site/api">
+<head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; connect-src https://mumbai-local-hours.amusingislet6.chatgpt.site">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#dfebe7">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Peak Hours · Your time on Mumbai locals</title>
+  <meta name="description" content="Find your Peak Hours on Mumbai locals. Compare with a friend.">
+  <meta property="og:title" content="Peak Hours · Mumbai locals">
+  <meta property="og:description" content="Who’s clocked more hours on Mumbai locals, you or your friends?">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <a class="brand" href="./" aria-label="Peak Hours Home"><span class="mark" aria-hidden="true"></span>Peak Hours</a>
+      <button type="button" id="listen" aria-pressed="false" aria-label="Play announcement" title="Play announcement"><i></i><i></i><i></i><i></i><i></i><span id="listenLabel">Listen</span></button>
+    </header>
+    <p class="small" id="audioHelp" role="status" hidden>Voice unavailable on this device. <a href="https://www.youtube.com/watch?v=0JLjIpp-Gms" target="_blank" rel="noreferrer">Hear a station recording</a></p>
+    <div class="body">
+      <p id="inviteMsg" class="invite" hidden></p>
+      <div id="journey" class="ticket journey">
+        <div class="cover">
+          <p class="imprint">Mumbai suburban</p>
+          <h1 id="routeTitle">How many hours <em>on the local?</em></h1>
+          <img class="print" src="./local-print.webp" width="1090" height="363" alt="" fetchpriority="high">
+        </div>
+        <div class="stub">
+      <div id="periods" role="group" aria-label="Travel period">
+        <button id="annual" type="button" aria-pressed="true">2026 so far</button>
+        <button id="lifetime" type="button" aria-pressed="false">Lifetime</button>
+      </div>
+      <form id="form">
+        <section id="step0">
+          <h2>Your usual route</h2>
+          <div class="route">
+            <label>From<input id="from" type="text" role="combobox" aria-expanded="false" aria-controls="fromList" aria-autocomplete="list" placeholder="Type a station" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="next" required></label>
+            <label>To<input id="to" type="text" role="combobox" aria-expanded="false" aria-controls="toList" aria-autocomplete="list" placeholder="Type a station" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" required></label>
+            <div id="fromMenu" class="station-menu" hidden>
+              <div id="fromList" role="listbox" aria-label="Departure stations"></div>
+              <p role="status"></p>
+            </div>
+            <div id="toMenu" class="station-menu" hidden>
+              <div id="toList" role="listbox" aria-label="Arrival stations"></div>
+              <p role="status"></p>
+            </div>
+          </div>
+          <p class="small coverage" id="coverage"></p>
+        </section>
+        <section id="step1" hidden>
+          <h1 id="daysTitle">How many days <em>a week?</em></h1>
+          <p class="hint">A round trip counts as one day.</p>
+          <div id="days" class="chips" role="group" aria-label="Days per week"></div>
+        </section>
+        <section id="step2" hidden>
+          <h1 id="spanTitle">For how long?</h1>
+          <div id="lifeSpan">
+            <div class="duration">
+              <input aria-label="Duration" id="length" type="number" inputmode="decimal" step="any" min="0.01" placeholder="e.g. 2">
+              <div id="units" class="chips" role="group" aria-label="Time unit"></div>
+            </div>
+          </div>
+          <div id="annualSpan">
+            <button type="button" id="allMonths" class="textbtn">Every month so far</button>
+            <div class="chips" id="months" role="group" aria-label="Months travelled"></div>
+            <p class="small" id="asOf"></p>
+          </div>
+        </section>
+        <div class="nav"><button type="button" id="back" class="textbtn" hidden>Back</button>
+          <button type="submit" id="next" class="primary">Continue</button>
+        </div>
+        <div class="track"><span id="stepText">1 of 3</span><div aria-hidden="true"><i></i><i></i><i></i></div></div>
+      </form>
+        </div>
+      </div>
+      <section id="result" hidden>
+        <article class="ticket keepsake">
+          <div class="tickethead"><b>Mumbai Local</b><span class="date" id="edition"></span></div>
+          <div class="ticketbody">
+        <h1 id="score"></h1>
+        <p id="equiv"></p>
+          </div>
+          <div class="scenery"><img class="print" src="./local-print.webp" width="1090" height="363" alt=""></div>
+          <div class="ticketfoot"><b>Peak Hours</b><span id="estimateLabel"></span></div>
+        </article>
+        <div id="choices">
+          <button class="primary" id="compare" type="button">Compare with friends</button>
+          <button type="button" id="save" class="textbtn">Save ticket</button>
+          <button type="button" id="movie" class="textbtn" hidden>Save video</button>
+        </div>
+        <section id="publish" hidden>
+          <label>Nickname (optional)<input id="nick" maxlength="24" autocomplete="off"></label>
+          <p class="small">Adults only. Anyone with the link can see your nickname and hours.</p>
+          <button class="primary" id="publishBtn" type="button">Add my hours</button>
+          <button class="textbtn" id="cancel" type="button">Cancel</button>
+        </section>
+        <div id="shared" hidden>
+          <a class="primary" id="wa" rel="noreferrer" target="_blank">Share on WhatsApp</a>
+          <button type="button" id="copy" class="textbtn">Copy invite link</button>
+          <button type="button" id="sendCard" class="textbtn" hidden>Share card and message</button>
+          <p id="copyText" class="small" hidden></p>
+        </div>
+        <div class="minor">
+          <button id="edit" class="textbtn" type="button">Edit answers</button>
+          <button id="reset" class="textbtn" type="button">Start another ticket</button>
+        </div>
+      </section>
+      <p role="status" id="feedback" hidden></p>
+      <section id="board" hidden>
+        <div class="boardhead"><h2 id="boardTitle"></h2><button type="button" id="refresh" class="textbtn">Refresh</button></div>
+        <ol id="rows"></ol>
+        <button type="button" id="remove" class="textbtn" hidden>Remove my entry</button>
+      </section>
+    </div>
+    <footer>
+      <details><summary>How it works</summary>
+        <p id="math"></p>
+        <a href="https://wr.indianrailways.gov.in/offerings/custom/Mumbai%20Suburban/preview/523" target="_blank" rel="noreferrer">Western Railway timetable</a> ·
+        <a href="https://cr.indianrailways.gov.in/offerings/schemes-and-services/preview/1122" target="_blank" rel="noreferrer">Central Railway timetable</a>
+        <p>The announcement uses your device’s voice. <a href="https://freesound.org/people/chhavi/sounds/566506/" target="_blank" rel="noreferrer">Hear Churchgate as recorded by chhavi</a>.</p>
+      </details>
+      <details><summary>Privacy</summary>
+        <p>Your stations and schedule stay on this device. We count steps, results and share attempts in daily totals. Joining a board makes your hours and optional nickname visible to anyone with its link. Boards expire after 30 days of inactivity. Remove your own entry from this browser.</p>
+        <label id="studyBox" hidden><input id="study" type="checkbox">Optional adult study. Count this result and onward invites for seven days. Untick to withdraw.</label>
+      </details>
+    </footer>
+    <noscript>Please enable JavaScript to calculate your hours on this device.</noscript>
+  </main>
+</body>
+</html>
