@@ -353,47 +353,110 @@ const num=v=>new Intl.NumberFormat('en-IN',{maximumFractionDigits:1}).format(v);
 const show=(id,on)=>{$(id).hidden=!on};
 const humanHours=h=>num(h)+(h===1?' hour':' hours');
 function tell(msg){$('feedback').textContent=msg;show('feedback',!!msg)}
-function comparison(h, first = false) {
+// Keep the comparison with its ticket. Refreshes, the card and WhatsApp
+// must never draw a second punchline for the same result.
+const recentTickets = new Map();
+try {
+  const saved = JSON.parse(sessionStorage.getItem('lh-lines-v1'));
+  if (Array.isArray(saved)) {
+    for (const entry of saved.slice(-40)) {
+      if (Array.isArray(entry)) recentTickets.set(entry[0], entry[1]);
+    }
+  }
+} catch {
+  // In private browsers the in-memory history still works.
+}
+
+function preferredLine(hours, names) {
+  // Mix the minutes first so regular changes to the commute don't step
+  // through a repeating sequence such as 53, 66, 79 and 92.
+  const mixed = Math.imul(Math.round(hours * 60), 0x9e3779b1);
+  const seed = (mixed ^ (mixed >>> 16)) >>> 0;
+  return names[seed % names.length];
+}
+
+function ticketLine(hours, names, key) {
+  const saved = joined?.hours === hours && names.includes(joined.line) ? joined.line : null;
+  const known = recentTickets.get(key);
+  if (names.includes(known) && (!saved || known === saved)) return known;
+
+  const recent = [...recentTickets.values()];
+  const unused = names.filter(name => !recent.includes(name));
+  // After the first pass, keep the most recent half of the pool out of play.
+  const avoid = recent.slice(-Math.floor(names.length / 2));
+  const available = unused.length ? unused : names.filter(name => !avoid.includes(name));
+  const preferred = preferredLine(hours, names);
+  const pick = saved || (available.includes(preferred) ? preferred : preferredLine(hours, available));
+  recentTickets.set(key, pick);
+  if (recentTickets.size > 40) recentTickets.delete(recentTickets.keys().next().value);
+  try {
+    sessionStorage.setItem('lh-lines-v1', JSON.stringify([...recentTickets]));
+  } catch {
+    // The current page can still use the same choice for every export.
+  }
+  return pick;
+}
+
+function timeSpan(hours) {
+  if (hours < 2) return num(Math.round(hours * 60)) + ' minutes';
+  if (hours < 24) return humanHours(hours);
+  const days = Math.floor(hours / 24);
+  if (days >= 56) return num(Math.floor(days / 7)) + ' weeks';
+  const wholeDays = days === 1 ? 'a day' : num(days) + ' days';
+  const extra = hours % 24;
+  if (days < 7 && extra) return wholeDays + ' and ' + humanHours(extra);
+  return wholeDays;
+}
+
+function comparisonLines(h, first) {
   const who = first ? 'I' : 'you';
   const me = first ? 'me' : 'you';
   const my = first ? 'my' : 'your';
   const minutes = Math.round(h * 60);
-  if (h < 2) return `In Mumbai, ${minutes} minutes still counts as “just reaching.”`;
-  if (h < 24) {
-    const songs = Math.floor(minutes / 5);
-    const films = Math.floor(minutes / 180);
-    if (films < 2 || Math.floor(h) % 3 === 0) {
-      return `That’s ${num(songs)} five-minute music videos starring ${me} at the train window.`;
-    }
-    if (Math.floor(h) % 3 === 1) {
-      return `That’s ${films} three-hour films with the ceiling fan on surround sound.`;
-    }
-    return `That’s ${Math.floor(minutes / 30)} half-hour episodes of “Is That Person Getting Up?”`;
-  }
-
-  const days = Math.floor(h / 24);
-  let span = num(days) + ' days';
-  if (days === 1) span = h < 36 ? 'a day' : 'a day and a half';
-  if (days >= 56) span = num(Math.floor(days / 7)) + ' weeks';
+  const span = timeSpan(h);
   const start = span[0].toUpperCase() + span.slice(1);
-  const lines = [
-    `${start} of wedding gossip and ${who} still only know her as “window aunty.”`,
-    `Give Karan Johar ${span} and he’d turn “Please adjust” into a wedding.`,
-    `In ${span}, “Which station?” turns into “Where were you yesterday?”`,
-    `${start} in, ${who} know the shortcut to a window seat is one stop backwards.`,
-    `The only spoiler ${who} want after ${span} is who’s getting off next.`,
-    `After ${span}, even ${my} naps know where to get off.`,
-    `After ${span}, ${who}’d hand Shah Rukh ${my} bag the minute he opened his arms.`,
-    `After ${span}, “Got a seat!” is still breaking news in the family group.`,
-    `${start} together and ${my} train still won’t wait ten seconds for ${me}.`,
-    `${start} in, ${who} see four seats where the Railways put three.`,
-    `That’s ${num(Math.floor(minutes / 186))} reruns of DDLJ with ${me} yelling, “Simran, next one’s in three minutes!”`,
-    `For ${span}, that steel handle has been ${my} Best Supporting Actor.`,
-    `${start} together and ${first ? 'I’m' : 'you’re'} still telling the paps, “We’re just good friends.”`
-  ];
-  // Full-year, five-day commutes are multiples of four. A prime-sized set
-  // gives those riders variety while keeping the same line on every export.
-  return lines[Math.floor(h) % lines.length];
+  const lines = {
+    fourth: `${start} in, ${who} see four seats where the Railways put three.`,
+    bag: `${start} in, even ${my} backpack thinks it belongs in front.`,
+    arms: `After ${span}, ${who}’d hand Shah Rukh ${my} bag the minute he opened his arms.`,
+    love: `After ${span}, “I saved you a seat” beats “I love you.”`,
+    reverse: `${start} in, ${who} know the shortcut to a window seat is one stop backwards.`,
+    distance: `${start} in, ${who} measure distance in stations and traffic in elbows.`,
+    suspense: h >= 6
+      ? `That’s ${num(Math.floor(h / 3))} three-hour thrillers called “Is he getting off or just stretching?”`
+      : `${start} of trying to guess if he’s getting off or just stretching.`,
+    friends: `In ${span}, “Which station?” turns into “Where were you yesterday?”`,
+    gossip: `${start} of wedding gossip and ${who} still only know her as “window aunty.”`,
+    news: `After ${span}, “Got a seat!” is still breaking news in the family group.`,
+    naps: `After ${span}, even ${my} naps know where to get off.`,
+    award: `For ${span}, that steel handle has been ${my} Best Supporting Actor.`,
+    simran: h >= 7
+      ? `That’s ${num(Math.floor(minutes / 186))} reruns of DDLJ with ${me} yelling, “Simran, next one’s in three minutes!”`
+      : `After ${span}, ${who}’d tell Simran to relax and take the next train.`,
+    songs: minutes >= 10
+      ? `That’s ${num(Math.floor(minutes / 5))} five-minute music videos starring ${me} at the train window.`
+      : `${start}, one window and suddenly ${my} playlist has a music video.`,
+    romance: `${start} together and ${my} train still won’t wait ten seconds for ${me}.`,
+    adjust: `After ${span}, ${who} know “plenty of space” means one foot fits.`,
+    market: `${start} in, ${who} know a jewellery shop fits on one sheet of cardboard.`,
+    reaching: `${start} on the local, or as ${who} say on the phone, “Just reaching.”`,
+    alarm: `After ${span}, even a bag being zipped sounds like “Seat available.”`,
+    paps: `${start} together and ${first ? 'I’m' : 'you’re'} still telling the paps, “We’re just good friends.”`
+  };
+  return lines;
+}
+
+let currentCopy;
+function comparison(h, first = false) {
+  const ticket = (annual ? '2026:' : 'life:') + h;
+  if (currentCopy?.ticket !== ticket) {
+    const rider = comparisonLines(h, false);
+    const longStories = ['friends', 'gossip', 'paps'];
+    const names = Object.keys(rider).filter(id => h >= 24 || !longStories.includes(id));
+    const line = ticketLine(h, names, ticket);
+    currentCopy = {ticket, line, rider: rider[line], sender: comparisonLines(h, true)[line]};
+  }
+  return first ? currentCopy.sender : currentCopy.rider;
 }
 function scoreParts(first = false) {
   const start = first ? 'I’ve spent at least' : 'You’ve spent at least';
@@ -693,7 +756,7 @@ $('compare').onclick=()=>{showPublish=true;render();$('nick').focus()};
 $('publishBtn').onclick=async()=>{if(busy)return;busy=true;$('publishBtn').disabled=true;tell('');
  try{if(!boardId||boardGone){if(boardGone)key=uuid();boardId=(annual?'y'+cutoff+'-':'')+await digest('board:'+key);boardGone=false}
  const r=await api({op:'publish',board:boardId,key,period:annual?'2026':'life',hours:result,nickname:$('nick').value.trim(),agreed:true});
- joined={id:r.id,hours:result};rows=r.rows;localSet('lh-edit-'+boardId,key);localSet('lh-entry-'+boardId,JSON.stringify(joined));showPublish=false;history.replaceState(null,'',inviteLink());render();$('wa').focus();}
+ joined={id:r.id,hours:result,line:currentCopy.line};rows=r.rows;localSet('lh-edit-'+boardId,key);localSet('lh-entry-'+boardId,JSON.stringify(joined));showPublish=false;history.replaceState(null,'',inviteLink());render();$('wa').focus();}
  catch(e){tell(e.status===409?'This pilot board is full. You can still save your card.':'Couldn’t add your hours. Tap again to retry.')}
  finally{busy=false;$('publishBtn').disabled=false}};
 $('remove').onclick=async()=>{try{await api({op:'remove',board:boardId,key});localSet('lh-entry-'+boardId,null);localSet('lh-edit-'+boardId,null);joined=null;rows=[];key=uuid();showPublish=false;await refresh();render();tell('Your entry was removed.')}catch{tell('Couldn’t remove the entry. Try again.')}};
