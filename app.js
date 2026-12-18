@@ -334,13 +334,23 @@ const validId=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
 const parentStudy=validId(frag.get('p'))?frag.get('p'):null;
 const incoming=frag.get('b');
 let boardId=validId(incoming)||boardCutoff(incoming)?incoming:null;
-let cutoff=boardCutoff(boardId)||annualDate();
+const cutoff=boardCutoff(boardId)||annualDate();
+const matchesPeriod = () => !boardId || Boolean(boardCutoff(boardId)) === annual;
 let annual=boardId?!!boardCutoff(boardId):indiaDate().startsWith('2026-12');
 const activeMonths=new Set();
 const monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const dateLabel=()=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(cutoff+'T00:00:00Z'));
 const periodLabel=()=>annual?'2026':'Lifetime';
 const inviter=frag.get('r');
+const ctaArm = id => parseInt(id[0], 16) < 8 ? 'a' : 'b';
+const prompts = {a:'Guess yours before you tap', b:'Tera kitna hua?'};
+// Only tagged caption links qualify. Exclude our own and legacy invites.
+const incomingArm = frag.get('c');
+const invited = boardId && validId(inviter) && incomingArm === ctaArm(inviter)
+  && !localGet('lh-edit-'+boardId) && !localGet('lh-previous-'+boardId+'-'+inviter);
+let inviteOpened = false;
+let inviteFinished = false;
+let longCommute = false;
 const lang='en';
 let step=0,days=0,unit='y',result=null,rows=[],joined=null,boardGone=false,showPublish=false,started=false,busy=false,studyId=null;
 let key=(boardId&&localGet('lh-edit-'+boardId))||uuid(),studyKey=uuid();
@@ -353,11 +363,10 @@ const num=v=>new Intl.NumberFormat('en-IN',{maximumFractionDigits:1}).format(v);
 const show=(id,on)=>{$(id).hidden=!on};
 const humanHours=h=>num(h)+(h===1?' hour':' hours');
 function tell(msg){$('feedback').textContent=msg;show('feedback',!!msg)}
-// Keep the comparison with its ticket. Refreshes, the card and WhatsApp
-// must never draw a second punchline for the same result.
+// The punchline belongs to the personal result. Remember it across edits.
 const recentTickets = new Map();
 try {
-  const saved = JSON.parse(sessionStorage.getItem('lh-lines-v1'));
+  const saved = JSON.parse(sessionStorage.getItem('lh-lines-v2'));
   if (Array.isArray(saved)) {
     for (const entry of saved.slice(-40)) {
       if (Array.isArray(entry)) recentTickets.set(entry[0], entry[1]);
@@ -376,99 +385,85 @@ function preferredLine(hours, names) {
 }
 
 function ticketLine(hours, names, key) {
-  const saved = joined?.hours === hours && names.includes(joined.line) ? joined.line : null;
+  const saved = matchesPeriod() && joined?.hours === hours && names.includes(joined.line) ? joined.line : null;
   const known = recentTickets.get(key);
   if (names.includes(known) && (!saved || known === saved)) return known;
 
   const recent = [...recentTickets.values()];
-  const unused = names.filter(name => !recent.includes(name));
-  // After the first pass, keep the most recent half of the pool out of play.
+  const last = currentCopy?.line || recent.at(-1);
+  const freshTopic = names.filter(name => name !== last &&
+    !(themes[last] && themes[last] === themes[name]));
+  const unused = freshTopic.filter(name => !recent.includes(name));
   const avoid = recent.slice(-Math.floor(names.length / 2));
-  const available = unused.length ? unused : names.filter(name => !avoid.includes(name));
-  const preferred = preferredLine(hours, names);
-  const pick = saved || (available.includes(preferred) ? preferred : preferredLine(hours, available));
+  const pool = unused.length ? unused : freshTopic.filter(name => !avoid.includes(name));
+  const preferred = highlights[hours] || preferredLine(hours, names);
+  const pick = saved || (pool.includes(preferred) ? preferred : preferredLine(hours, pool));
   recentTickets.set(key, pick);
   if (recentTickets.size > 40) recentTickets.delete(recentTickets.keys().next().value);
   try {
-    sessionStorage.setItem('lh-lines-v1', JSON.stringify([...recentTickets]));
+    sessionStorage.setItem('lh-lines-v2', JSON.stringify([...recentTickets]));
   } catch {
     // The current page can still use the same choice for every export.
   }
   return pick;
 }
 
-function timeSpan(hours) {
-  if (hours < 2) return num(Math.round(hours * 60)) + ' minutes';
-  if (hours < 24) return humanHours(hours);
-  const days = Math.floor(hours / 24);
-  if (days >= 56) return num(Math.floor(days / 7)) + ' weeks';
-  const wholeDays = days === 1 ? 'a day' : num(days) + ' days';
-  const extra = hours % 24;
-  if (days < 7 && extra) return wholeDays + ' and ' + humanHours(extra);
-  return wholeDays;
-}
+const stories = {
+  fourth: 'Funny how you can only see the fourth seat when you’re standing.',
+  adjust: 'When you’re standing, it’s “Thoda adjust karo na.” When you’re sitting, it’s “Kidhar?”',
+  doorway: '“Nahi, aap baitho.” Easy to be generous when you’ve got that spot by the door.',
+  side: 'You used to ask, “Kaun se side?” Now people ask you.',
+  friends: 'Somewhere along the way, “Kaunsa station?” became “Kal kidhar the?”',
+  kindness: 'Forget “I love you.” Have you ever heard “Agla mera hai, aap baith jaana”?',
+  bag: 'You’ve trusted complete strangers with your bag on the strength of two words. “Idhar do.”',
+  years: 'You’ve known some people for years. You’re still on a “Kaunsa station?” basis.',
+  space: '“Thoda andar chalo” has taught you that space is a matter of opinion.',
+  birthday: 'You’ve heard “Rukne ke baad utrega kya?” more times than you’ve heard “Happy birthday.”',
+  regulars: 'You never learnt some of their names. But you always noticed when they were missing.',
+  affair: 'Nearly 18 days together. You can already hear Karan Johar asking, “So, does the fast local know about the slow one?”',
+  gossip: 'You saved someone a seat once. Three Karan Johars immediately wanted to know, “Kab se chal raha hai?”',
+  seat: 'One seat. Twelve interested parties. Possession at the next station.',
+  newspaper: 'You know the difference between a “next page” fold and an “agla mera hai” fold.',
+  estate: 'Someone said “Thoda sarakna” and Mumbai created another square foot of real estate.',
+  headphones: 'The entire compartment has voted. “Bigg Boss chahte hain ki aap earphones laga lein.”'
+};
+const themes = {
+  fourth:'adjust', adjust:'adjust', seat:'property', estate:'property',
+  friends:'regulars', years:'regulars', regulars:'regulars',
+  affair:'johar', gossip:'johar'
+};
+const highlights = {66:'headphones', 216:'gossip', 428:'affair', 2400:'side', 4800:'friends'};
 
-function comparisonLines(h, first) {
-  const who = first ? 'I' : 'you';
-  const me = first ? 'me' : 'you';
-  const my = first ? 'my' : 'your';
-  const minutes = Math.round(h * 60);
-  const span = timeSpan(h);
-  const start = span[0].toUpperCase() + span.slice(1);
-  const lines = {
-    fourth: `${start} in, ${who} see four seats where the Railways put three.`,
-    bag: `${start} in, even ${my} backpack thinks it belongs in front.`,
-    arms: `After ${span}, ${who}’d hand Shah Rukh ${my} bag the minute he opened his arms.`,
-    love: `After ${span}, “I saved you a seat” beats “I love you.”`,
-    reverse: `${start} in, ${who} know the shortcut to a window seat is one stop backwards.`,
-    distance: `${start} in, ${who} measure distance in stations and traffic in elbows.`,
-    suspense: h >= 6
-      ? `That’s ${num(Math.floor(h / 3))} three-hour thrillers called “Is he getting off or just stretching?”`
-      : `${start} of trying to guess if he’s getting off or just stretching.`,
-    friends: `In ${span}, “Which station?” turns into “Where were you yesterday?”`,
-    gossip: `${start} of wedding gossip and ${who} still only know her as “window aunty.”`,
-    news: `After ${span}, “Got a seat!” is still breaking news in the family group.`,
-    naps: `After ${span}, even ${my} naps know where to get off.`,
-    award: `For ${span}, that steel handle has been ${my} Best Supporting Actor.`,
-    simran: h >= 7
-      ? `That’s ${num(Math.floor(minutes / 186))} reruns of DDLJ with ${me} yelling, “Simran, next one’s in three minutes!”`
-      : `After ${span}, ${who}’d tell Simran to relax and take the next train.`,
-    songs: minutes >= 10
-      ? `That’s ${num(Math.floor(minutes / 5))} five-minute music videos starring ${me} at the train window.`
-      : `${start}, one window and suddenly ${my} playlist has a music video.`,
-    romance: `${start} together and ${my} train still won’t wait ten seconds for ${me}.`,
-    adjust: `After ${span}, ${who} know “plenty of space” means one foot fits.`,
-    market: `${start} in, ${who} know a jewellery shop fits on one sheet of cardboard.`,
-    reaching: `${start} on the local, or as ${who} say on the phone, “Just reaching.”`,
-    alarm: `After ${span}, even a bag being zipped sounds like “Seat available.”`,
-    paps: `${start} together and ${first ? 'I’m' : 'you’re'} still telling the paps, “We’re just good friends.”`
-  };
-  return lines;
+function eligibleStories(hours) {
+  const savedYears = matchesPeriod() && joined?.hours === hours && joined.line === 'years';
+  return Object.keys(stories).filter(name => {
+    if (name === 'affair') return hours >= 420 && hours < 432;
+    if (name === 'years') return !annual && (longCommute || savedYears);
+    if (themes[name] === 'regulars' || name === 'side' || name === 'birthday') return hours >= 24;
+    return true;
+  });
 }
 
 let currentCopy;
-function comparison(h, first = false) {
-  const ticket = (annual ? '2026:' : 'life:') + h;
-  if (currentCopy?.ticket !== ticket) {
-    const rider = comparisonLines(h, false);
-    const longStories = ['friends', 'gossip', 'paps'];
-    const names = Object.keys(rider).filter(id => h >= 24 || !longStories.includes(id));
-    const line = ticketLine(h, names, ticket);
-    currentCopy = {ticket, line, rider: rider[line], sender: comparisonLines(h, true)[line]};
+function comparison(hours) {
+  const ticket = (annual ? '2026:' : 'life:') + hours;
+  const names = eligibleStories(hours);
+  if (currentCopy?.ticket !== ticket || !names.includes(currentCopy.line)) {
+    currentCopy = {ticket, line:ticketLine(hours, names, ticket)};
   }
-  return first ? currentCopy.sender : currentCopy.rider;
+  return stories[currentCopy.line];
 }
 function scoreParts(first = false) {
   const start = first ? 'I’ve spent at least' : 'You’ve spent at least';
   const end = annual ? 'on Mumbai locals in 2026.' : 'on Mumbai locals.';
   return [start, humanHours(result), end];
 }
-async function api(body) {
+async function api(body, keepalive = false) {
  const res = await fetch(apiEndpoint, {
   method: 'POST',
   headers: {'Content-Type': 'application/json'},
   body: JSON.stringify({...body, lang}),
-  cache: 'no-store',
+  cache: 'no-store', keepalive,
   signal: AbortSignal.timeout(9000)
  });
  if (!res.ok) {
@@ -483,11 +478,35 @@ function log(e){if(queue.length<12)queue.push(e);if(!timer)timer=setTimeout(flus
 function flush(){clearTimeout(timer);timer=null;if(!queue.length)return;const batch=queue.splice(0);
  fetch(apiEndpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'events',events:batch,lang}),keepalive:true}).catch(()=>{});}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
-function inviteLink(){const f=new URLSearchParams({b:boardId,r:joined.id,l:lang});if(studyId)f.set('p',studyId);return location.origin+location.pathname+'#'+f}
-function caption() {
-  return scoreParts(true).join(' ') + '\n' + comparison(result, true) +
-    '\n\nWho’s clocked more, you or me? 🚆\n' + inviteLink();
+function inviteLink(arm) {
+  const fields = new URLSearchParams({b:boardId, r:joined.id, l:lang});
+  if (studyId) fields.set('p',studyId);
+  if (arm) fields.set('c',arm);
+  return location.origin + location.pathname + '#' + fields;
 }
+
+function caption(withCard = false) {
+  const arm = ctaArm(joined.id);
+  const intro = withCard ? '' : scoreParts(true).join(' ') + '\n\n';
+  return intro + prompts[arm] + ' 🚆\n' + inviteLink(arm);
+}
+
+function shareAttempt() {
+  log('share_tap');
+  api({op:'cta1', stage:'share', board:boardId, id:joined.id, arm:ctaArm(joined.id), key},true)
+    .catch(() => {});
+}
+
+function recordInvite(stage) {
+  if (!invited || boardId !== incoming || joined || boardGone) return;
+  if (stage === 'open' && (inviteOpened || document.hidden)) return;
+  if (stage === 'finish' && inviteFinished) return;
+  if (stage === 'open') inviteOpened = true;
+  else inviteFinished = true;
+  api({op:'cta1', stage, board:incoming, id:inviter, arm:incomingArm},true)
+    .catch(() => {});
+}
+document.addEventListener('visibilitychange', () => recordInvite('open'));
 function chip(parent,value,label,active,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-pressed',String(active));b.addEventListener('click',()=>fn(value));parent.append(b)}
 function drawBoard(){const list=$('rows');list.replaceChildren();let rank=0,last=null;
  rows.forEach((r,i)=>{if(r.hours!==last)rank=i+1;last=r.hours;const li=document.createElement('li'),nm=document.createElement('span'),n=document.createElement('b');
@@ -496,16 +515,33 @@ function drawBoard(){const list=$('rows');list.replaceChildren();let rank=0,last
  const otherKey=localGet('lh-previous-'+boardId+'-'+r.id);
  if(otherKey){const manage=document.createElement('button');manage.type='button';manage.className='textbtn';manage.textContent='Manage';manage.onclick=()=>{if(joined)localSet('lh-previous-'+boardId+'-'+joined.id,key);key=otherKey;joined={id:r.id,hours:r.hours};localSet('lh-previous-'+boardId+'-'+r.id,null);localSet('lh-edit-'+boardId,key);localSet('lh-entry-'+boardId,JSON.stringify(joined));result=r.hours;step=3;render()};li.append(manage)}list.append(li)});
  const sender=rows.find(r=>r.id===inviter);
- if(boardId&&sender&&!joined&&step===0){$('inviteMsg').textContent=(sender.nickname||'Your friend')+' clocked '+humanHours(sender.hours)+'. How about you?';show('inviteMsg',true)}
- else if(boardGone){$('inviteMsg').textContent='This board has expired. You can still calculate.';show('inviteMsg',true)}else if(boardId && !joined && step===0){$('inviteMsg').textContent='Your friend invited you to compare hours.';show('inviteMsg',true)}else show('inviteMsg',false);
- show('board',!!boardId&&rows.length>0&&(!!joined||result!==null||rows.some(v=>localGet('lh-previous-'+boardId+'-'+v.id))));show('remove',!!joined);
+ const active=boardId && matchesPeriod();
+ if (active && sender && !joined && step===0) {
+   const period=annual?' in 2026':'';
+   $('inviteMsg').textContent=(sender.nickname || 'Your friend')+' spent '+
+     humanHours(sender.hours)+' on the local'+period+'.';
+   show('inviteMsg',true);
+ } else if (active && boardGone) {
+   $('inviteMsg').textContent='This board has expired. You can still calculate.';
+   show('inviteMsg',true);
+ } else if (active && !joined && step===0) {
+   $('inviteMsg').textContent='Your friend invited you to compare hours.';
+   show('inviteMsg',true);
+ } else show('inviteMsg',false);
+ show('board',Boolean(active && rows.length && (joined || result!==null ||
+   rows.some(v=>localGet('lh-previous-'+boardId+'-'+v.id)))));
+ show('remove',Boolean(active && joined));
 }
 function render() {
   document.body.dataset.stage = step;
   show('journey', step !== 3);
   const liveYear = cutoff < '2026-12-31';
   $('annual').textContent = liveYear ? '2026 so far' : '2026';
-  show('periods', !boardId && step === 0 && monthWeights(cutoff).length > 0);
+  show('periods', step === 0 && monthWeights(cutoff).length > 0);
+  $('routeLead').textContent = annual ? 'Your 2026' : 'How many hours';
+  $('routeEnd').textContent = annual ? 'on the local' : 'on the local?';
+  show('periodNote',step === 1 || step === 2);
+  $('periodNote').textContent=annual ? $('annual').textContent : 'Lifetime';
   $('annual').setAttribute('aria-pressed', annual);
   $('lifetime').setAttribute('aria-pressed', !annual);
   $('stepText').textContent = (step+1) + ' of 3';
@@ -582,17 +618,24 @@ function render() {
     }
     $('equiv').textContent=comparison(result);
     $('estimateLabel').textContent=annual?'Estimate · '+dateLabel():'Commute estimate';
-    const published=joined?.hours===result && !boardGone;
+    const published=matchesPeriod() && joined?.hours===result && !boardGone;
     show('compare',!published&&!showPublish);
     show('publish',showPublish);
     show('shared',published&&!showPublish);
-    $('compare').textContent=boardId&&!boardGone?'Compare with this group':'Compare with friends';
+    $('compare').textContent=boardId && matchesPeriod() && !boardGone ? 'Compare with this group' : 'Compare with friends';
     show('sendCard',!!navigator.canShare && !!navigator.share);
     if (published&&!showPublish) $('wa').href='https://wa.me/?text='+encodeURIComponent(caption());
   }
   drawBoard();
 }
-function setPeriod(value){annual=value;tell('');render()}
+function setPeriod(value) {
+  if (busy || annual === value) return;
+  annual = value;
+  showPublish = false;
+  result = null;
+  tell('');
+  render();
+}
 $('annual').onclick=()=>setPeriod(true);$('lifetime').onclick=()=>setPeriod(false);
 $('allMonths').onclick=()=>{const weights=monthWeights(cutoff),clear=activeMonths.size===weights.length;activeMonths.clear();if(!clear)weights.forEach((_,i)=>activeMonths.add(i));render()};
 $('cancel').onclick=()=>{showPublish=false;render();$('compare').focus()};
@@ -746,21 +789,73 @@ $('form').onsubmit=e=>{e.preventDefault();start();tell('');
  if(step===2){const weights=monthWeights(cutoff);const months=annual?[...activeMonths].reduce((sum,i)=>sum+weights[i],0):Number($('length').value)*(unit==='y'?12:1);
  if(annual&&!months)return tell('Choose at least one month.');
  if(!annual&&!(months>=1&&months<=1200))return tell('Enter a duration between 1 month and 100 years.');
- const h=hoursFor(stationId($('from').value),stationId($('to').value),days,months);result=h>=1?Math.floor(h):Math.max(.1,h);log('finish')}
+ longCommute = !annual && months >= 24;
+ const h=hoursFor(stationId($('from').value),stationId($('to').value),days,months);
+ result=h>=1?Math.floor(h):Math.max(.1,h);
+ log('finish');
+ recordInvite('finish');
+ }
  step++;render();announce();};
-$('edit').onclick=()=>{step=0;showPublish=false;tell('');render();announce()};
+$('edit').onclick=()=>{if(busy)return;step=0;showPublish=false;tell('');render();announce()};
 $('reset').onclick=()=>{if(boardId&&joined){localSet('lh-previous-'+boardId+'-'+joined.id,key);localSet('lh-edit-'+boardId,null);localSet('lh-entry-'+boardId,null)}localSet('lh-study',null);location.reload()};
-async function refresh(){if(!boardId)return;try{const r=await api({op:'read',board:boardId});rows=r.rows;boardGone=false;if(joined&&!rows.some(v=>v.id===joined.id))joined=null;render()}catch(e){if(e.status===404){boardGone=true;rows=[];joined=null;render()}else tell('Board unavailable. Your calculator still works.')}}
+async function refresh() {
+  const target=boardId;
+  if (!target) return;
+  try {
+    const r=await api({op:'read',board:target});
+    if (boardId!==target || busy) return;
+    rows=r.rows;
+    boardGone=false;
+    if (joined && !rows.some(v=>v.id===joined.id)) joined=null;
+    render();
+  } catch (e) {
+    if (boardId!==target || busy) return;
+    if (e.status===404) {
+      boardGone=true;
+      rows=[];
+      joined=null;
+      render();
+    } else tell('Board unavailable. Your calculator still works.');
+  }
+}
 $('refresh').onclick=refresh;
 $('compare').onclick=()=>{showPublish=true;render();$('nick').focus()};
-$('publishBtn').onclick=async()=>{if(busy)return;busy=true;$('publishBtn').disabled=true;tell('');
- try{if(!boardId||boardGone){if(boardGone)key=uuid();boardId=(annual?'y'+cutoff+'-':'')+await digest('board:'+key);boardGone=false}
- const r=await api({op:'publish',board:boardId,key,period:annual?'2026':'life',hours:result,nickname:$('nick').value.trim(),agreed:true});
- joined={id:r.id,hours:result,line:currentCopy.line};rows=r.rows;localSet('lh-edit-'+boardId,key);localSet('lh-entry-'+boardId,JSON.stringify(joined));showPublish=false;history.replaceState(null,'',inviteLink());render();$('wa').focus();}
- catch(e){tell(e.status===409?'This pilot board is full. You can still save your card.':'Couldn’t add your hours. Tap again to retry.')}
- finally{busy=false;$('publishBtn').disabled=false}};
+let alternateKey;
+$('publishBtn').onclick=async()=>{
+  if (busy) return;
+  busy=true;
+  $('publishBtn').disabled=true;
+  tell('');
+  try {
+    // An alternate period gets its own board only after the rider opts in.
+    const separate = boardGone || !matchesPeriod();
+    const editKey = separate ? (alternateKey ??= uuid()) : key;
+    const target = !boardId || separate
+      ? (annual ? 'y'+cutoff+'-' : '') + await digest('board:'+editKey)
+      : boardId;
+    const r=await api({op:'publish',board:target,key:editKey,period:annual?'2026':'life',
+      hours:result,nickname:$('nick').value.trim(),agreed:true});
+    boardId=target;
+    key=editKey;
+    alternateKey=null;
+    boardGone=false;
+    joined={id:r.id,hours:result,line:currentCopy.line};
+    rows=r.rows;
+    localSet('lh-edit-'+boardId,key);
+    localSet('lh-entry-'+boardId,JSON.stringify(joined));
+    showPublish=false;
+    history.replaceState(null,'',inviteLink());
+    render();
+    $('wa').focus();
+  } catch (e) {
+    tell(e.status===409?'This pilot board is full. You can still save your card.':'Couldn’t add your hours. Tap again to retry.');
+  } finally {
+    busy=false;
+    $('publishBtn').disabled=false;
+  }
+};
 $('remove').onclick=async()=>{try{await api({op:'remove',board:boardId,key});localSet('lh-entry-'+boardId,null);localSet('lh-edit-'+boardId,null);joined=null;rows=[];key=uuid();showPublish=false;await refresh();render();tell('Your entry was removed.')}catch{tell('Couldn’t remove the entry. Try again.')}};
-$('wa').onclick=()=>log('share_tap');
+$('wa').onclick=shareAttempt;
 $('copy').onclick=async()=>{log('copy');try{await navigator.clipboard.writeText(inviteLink());tell('Invite link copied.')}catch{$('copyText').textContent=inviteLink();show('copyText',true)}};
 $('study').onchange=async()=>{const checked=$('study').checked;$('study').disabled=true;
  try{const response=await api({op:checked?'study':'untrack',key:studyKey,adultOptIn:checked,parent:parentStudy});studyId=checked?response.id:null;localSet('lh-study',checked?JSON.stringify({id:studyId,key:studyKey,expires:Date.now()+7*86400000}):null);render()}
@@ -776,27 +871,9 @@ async function prepareCard() {
   canvas.width = canvas.height = 1080;
   const ctx = canvas.getContext('2d', {alpha:false});
   const [pre, , post] = scoreParts(true);
-  const line = comparison(result, true);
   const estimate = annual ? 'Estimate · ' + dateLabel() : 'Commute estimate';
   const number = num(result);
   const units = result === 1 ? 'hour' : 'hours';
-  // Balance the punchline over two rows without covering the illustration.
-  const lineFont = 'italic 43px Georgia,serif';
-  ctx.font = lineFont;
-  const words = line.split(' ');
-  let rows = [line];
-  let widest = ctx.measureText(line).width;
-  if (widest > 850) {
-    for (let i = 1; i < words.length; i++) {
-      const left = words.slice(0, i).join(' ');
-      const right = words.slice(i).join(' ');
-      const width = Math.max(ctx.measureText(left).width, ctx.measureText(right).width);
-      if (width < widest) {
-        rows = [left, right];
-        widest = width;
-      }
-    }
-  }
   const draw = (progress = 1) => {
     const ink = '#163d43';
     const rust = '#a53f2e';
@@ -816,20 +893,20 @@ async function prepareCard() {
     ctx.fillText('MUMBAI LOCAL', 86, 122);
     ctx.fillStyle = rust;
     ctx.textAlign = 'right';
-    ctx.fillText(annual ? '2026' : 'LIFETIME', 994, 122);
+    ctx.fillText(annual ? (cutoff < '2026-12-31' ? '2026 SO FAR' : '2026') : 'LIFETIME', 994, 122);
     ctx.strokeStyle = '#bab59f';
     ctx.lineWidth = 2;
     ctx.beginPath();ctx.moveTo(86, 147);ctx.lineTo(994, 147);ctx.stroke();
     ctx.textAlign = 'center';
     ctx.fillStyle = ink;
-    ctx.font = '39px sans-serif';
-    ctx.fillText(pre, 540, 218);
+    ctx.font = '50px sans-serif';
+    ctx.fillText(pre, 540, 244);
     const rise = 1 - Math.pow(1 - Math.min(progress * 3, 1), 3);
-    const baseline = 390 + (1 - rise) * 13;
+    const baseline = 447 + (1 - rise) * 13;
     ctx.globalAlpha = .6 + .4 * rise;
-    let size = 180;
+    let size = 220;
     ctx.font = size + 'px Georgia,serif';
-    const unitFont = 'italic 66px Georgia,serif';
+    const unitFont = 'italic 83px Georgia,serif';
     ctx.font = unitFont;
     const unitWidth = ctx.measureText(units).width;
     ctx.font = size + 'px Georgia,serif';
@@ -842,10 +919,10 @@ async function prepareCard() {
     ctx.fillStyle = rust;ctx.font = unitFont;
     ctx.fillText(units, left + numberWidth + 20, baseline);
     ctx.globalAlpha = 1;
-    ctx.textAlign = 'center';ctx.fillStyle = ink;ctx.font = '40px sans-serif';
-    ctx.fillText(post, 540, 458);
-    ctx.font = lineFont;
-    rows.forEach((value, index) => ctx.fillText(value, 540, 555 + (index - (rows.length - 1) / 2) * 49, 880));
+    ctx.textAlign = 'center';
+    ctx.fillStyle = ink;
+    ctx.font = '50px sans-serif';
+    ctx.fillText(post, 540, 540);
     const zoom = 1 + .055 * (1 - progress);
     const width = cardPhoto.naturalWidth / zoom;
     const height = width * .324;
@@ -857,9 +934,11 @@ async function prepareCard() {
     ctx.fillStyle = sky;
     for (const side of [40, 1040]) {ctx.beginPath();ctx.arc(side, 950, 17, 0, Math.PI * 2);ctx.fill();}
     ctx.textAlign = 'left';ctx.fillStyle = ink;ctx.font = 'bold 35px sans-serif';
-    ctx.fillText('Peak Hours', 86, 1006);
-    ctx.textAlign = 'right';ctx.font = '29px sans-serif';ctx.fillText('How about you?', 994, 1006);
-    ctx.textAlign = 'center';ctx.font = '20px monospace';ctx.fillStyle = '#455e60';ctx.fillText(estimate, 540, 1005, 340);
+    ctx.fillText('Utrega Kya?', 86, 1006);
+    ctx.textAlign = 'right';
+    ctx.font = '29px monospace';
+    ctx.fillStyle = '#455e60';
+    ctx.fillText(estimate,994,1005,530);
     ctx.restore();
   };
   draw();
@@ -875,7 +954,7 @@ function downloadCard(blob, extension) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'peak-hours-' + (annual ? '2026-' : '') + result + 'h.' + extension;
+  link.download = 'utrega-kya-' + (annual ? '2026-' : '') + result + 'h.' + extension;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
   log('card');
@@ -940,7 +1019,19 @@ $('movie').onclick = async () => {
     button.textContent = 'Save video';
   }
 };
-$('sendCard').onclick=async()=>{try{const f=new File([await blobCard()],'peak-hours.png',{type:'image/png'});const data={files:[f],text:caption()};if(!navigator.canShare(data))throw Error('unsupported');log('share_tap');await navigator.share(data)}catch(e){if(e.name!=='AbortError')tell('Use the WhatsApp link above and save the card separately.')}};
+$('sendCard').onclick=async()=>{
+  try {
+    const original=joined;
+    const f=new File([await blobCard()],'utrega-kya.png',{type:'image/png'});
+    if (original!==joined || step!==3 || result!==joined.hours) return;
+    const data={files:[f],text:caption(true)};
+    if (!navigator.canShare(data)) throw Error('unsupported');
+    shareAttempt();
+    await navigator.share(data);
+  } catch (e) {
+    if (e.name!=='AbortError') tell('Use the WhatsApp link above and save the card separately.');
+  }
+};
 let announcement = null;
 let voiceTimeout;
 function setAudio(active) {
@@ -989,3 +1080,4 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) stopSpeech();
 });
 render();refresh();
+recordInvite('open');

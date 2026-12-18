@@ -7,17 +7,17 @@
   <meta name="theme-color" content="#dfebe7">
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
-  <title>Peak Hours · Your time on Mumbai locals</title>
-  <meta name="description" content="Find your Peak Hours on Mumbai locals. Compare with a friend.">
-  <meta property="og:title" content="Peak Hours · Mumbai locals">
-  <meta property="og:description" content="Who’s clocked more hours on Mumbai locals, you or your friends?">
-  <link rel="stylesheet" href="./style.css">
-  <script defer src="./app.js?v=10"></script>
+  <title>Utrega Kya? · Your time on Mumbai locals</title>
+  <meta name="description" content="How many hours have you spent on Mumbai locals? Get your ticket and compare with friends.">
+  <meta property="og:title" content="Utrega Kya? · Mumbai locals">
+  <meta property="og:description" content="How many hours have you spent on Mumbai locals?">
+  <link rel="stylesheet" href="./style.css?v=11">
+  <script defer src="./app.js?v=11"></script>
 </head>
 <body>
   <main>
     <header>
-      <a class="brand" href="./" aria-label="Peak Hours Home"><span class="mark" aria-hidden="true"></span>Peak Hours</a>
+      <a class="brand" href="./" aria-label="Utrega Kya? Home"><span class="mark" aria-hidden="true"></span>Utrega Kya?</a>
       <button type="button" id="listen" aria-pressed="false" aria-label="Play announcement" title="Play announcement"><i></i><i></i><i></i><i></i><i></i><span id="listenLabel">Listen</span></button>
     </header>
     <p class="small" id="audioHelp" role="status" hidden>Voice unavailable on this device. <a href="https://www.youtube.com/watch?v=0JLjIpp-Gms" target="_blank" rel="noreferrer">Hear a station recording</a></p>
@@ -25,8 +25,8 @@
       <p id="inviteMsg" class="invite" hidden></p>
       <div id="journey" class="ticket journey">
         <div class="cover">
-          <p class="imprint">Mumbai suburban</p>
-          <h1 id="routeTitle">How many hours <em>on the local?</em></h1>
+          <p class="imprint">Rukne ke baad utrega kya?</p>
+          <h1 id="routeTitle"><span id="routeLead">How many hours</span> <em id="routeEnd">on the local?</em></h1>
           <img class="print" src="./local-print.webp" width="1090" height="363" alt="" fetchpriority="high">
         </div>
         <div class="stub">
@@ -51,6 +51,7 @@
           </div>
           <p class="small coverage" id="coverage"></p>
         </section>
+        <p id="periodNote" hidden></p>
         <section id="step1" hidden>
           <h1 id="daysTitle">How many days <em>a week?</em></h1>
           <p class="hint">A round trip counts as one day.</p>
@@ -85,7 +86,7 @@
         <p id="equiv"></p>
           </div>
           <div class="scenery"><img class="print" src="./local-print.webp" width="1090" height="363" alt=""></div>
-          <div class="ticketfoot"><b>Peak Hours</b><span id="estimateLabel"></span></div>
+          <div class="ticketfoot"><b>Utrega Kya?</b><span id="estimateLabel"></span></div>
         </article>
         <div id="choices">
           <button class="primary" id="compare" type="button">Compare with friends</button>
@@ -124,7 +125,7 @@
         <p>The announcement uses your device’s voice. <a href="https://freesound.org/people/chhavi/sounds/566506/" target="_blank" rel="noreferrer">Hear Churchgate as recorded by chhavi</a>.</p>
       </details>
       <details><summary>Privacy</summary>
-        <p>Your stations and schedule stay on this device. We count steps, results and share attempts in daily totals. Joining a board makes your hours and optional nickname visible to anyone with its link. Boards expire after 30 days of inactivity. Remove your own entry from this browser.</p>
+        <p>Your stations and schedule stay on this device. We count steps, results and share attempts in daily totals. For seven days after you share, we count whether your invitation led to an open and a completed calculation. We store that status with your entry. Joining a board makes your hours and optional nickname visible to anyone with its link. Boards expire after 30 days of inactivity. Remove your own entry from this browser.</p>
         <label id="studyBox" hidden><input id="study" type="checkbox">Optional adult study. Count this result and onward invites for seven days. Untick to withdraw.</label>
       </details>
     </footer>

@@ -16,7 +16,7 @@ header{justify-content:space-between;padding:24px 1px 20px;border-bottom:1px sol
 .body{margin:clamp(36px,8vh,96px) auto 30px}.ticket{position:relative;background:var(--paper);border:1px solid #b7b5a3;border-radius:8px;box-shadow:0 2px 0 #29433b13,0 14px 34px -21px #22473e65}
 .journey{display:grid;grid-template-columns:1.13fr 1fr}.cover{min-width:0;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;border-radius:8px 0 0 8px}
 .imprint,.date,.tickethead b,.coverage,.track,.ticketfoot span{font-family:var(--mono);letter-spacing:.045em}
-.imprint{display:flex;align-items:center;gap:9px;margin:44px 46px 0;font-size:.75rem;text-transform:uppercase;font-weight:bold;color:var(--rust)}
+.imprint{display:flex;align-items:center;gap:9px;margin:44px 46px 0;font:700 .96rem/1.3 var(--sans);letter-spacing:0;color:var(--rust)}
 .imprint:before{content:"";height:2px;width:23px;background:var(--rust)}
 .cover h1{font:normal clamp(3.6rem,5.5vw,5.15rem)/.96 var(--serif);letter-spacing:-.065em;margin:24px 42px 27px}
 .cover em{display:block;font-weight:normal;color:var(--rust)}
@@ -25,8 +25,10 @@ header{justify-content:space-between;padding:24px 1px 20px;border-bottom:1px sol
 .stub{position:relative;padding:38px clamp(22px,3.6vw,48px) 28px;border-left:1px dashed #b4ae97;min-width:0}
 .stub:before,.stub:after,.ticketfoot:before,.ticketfoot:after{content:"";position:absolute;display:block;width:18px;height:18px;background:var(--sky);border:1px solid #b7b5a3;border-radius:50%;pointer-events:none}
 .stub:before,.stub:after{left:-10px;clip-path:inset(49% 0 0 0);top:-10px}.stub:after{top:auto;bottom:-10px;clip-path:inset(0 0 49% 0)}
-#periods{display:inline-flex;gap:4px;margin-bottom:21px;border:1px solid var(--rule);padding:3px;border-radius:32px}
-#periods button{min-height:37px;padding:5px 12px;border-radius:25px;color:var(--quiet);font-size:.875rem;font-weight:600;white-space:nowrap}
+#periodNote{display:flex;align-items:center;gap:14px;color:var(--rust);font:700 .8rem var(--mono);text-transform:uppercase;margin:0 0 14px}
+#periodNote:after{content:"";flex:1;height:1px;background:var(--rule)}
+#periods{display:flex;max-width:24rem;gap:4px;margin-bottom:21px;border:1px solid var(--rule);padding:3px;border-radius:32px}
+#periods button{flex:1;min-height:37px;padding:5px 6px;border-radius:25px;color:var(--quiet);font-size:.875rem;font-weight:600;white-space:nowrap}
 #periods button[aria-pressed=true]{background:var(--ink);color:#fff9ef}
 h2,.stub h1{font:650 1.65rem/1.14 var(--sans);letter-spacing:-.05em;margin:0 0 18px}.stub h1 em{font-style:normal}
 .route{padding:0 12px;background:#fffaf0;border:1px solid #a8ac9f;border-radius:5px;position:relative}
@@ -111,12 +113,12 @@ body[data-stage="3"] .body{max-width:503px;margin-top:clamp(22px,4vh,52px)}
 #publish input{margin:6px 0}#publish p{margin:5px 0 12px}#publish .primary{margin-right:14px}
 #shared>*{margin-right:14px}
 .boardhead{justify-content:space-between;gap:8px}.boardhead h2{margin:0;font-size:1.3rem}#rows{list-style:none;margin:0;padding:0}#rows li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-top:1px solid #adbbb3}#rows span,#copyText{overflow-wrap:anywhere}#rows b{white-space:nowrap}
-.invite,#feedback,#audioHelp{padding:10px 13px;margin:10px 0;background:#f2f6f3;border-left:3px solid var(--rust)}.invite{margin-bottom:14px}
+.invite,#feedback,#audioHelp{padding:10px 13px;margin:10px 0;background:#f2f6f3;border-left:3px solid var(--rust)}.invite{margin-bottom:14px;font-size:.9rem}
 footer{max-width:100%;border-top:1px solid #adbfba;gap:0 23px;flex-wrap:wrap;align-items:flex-start;color:var(--quiet);font-size:.875rem;padding:9px 0}summary{min-height:42px;padding:10px 0}details[open]{width:100%}details p{margin:9px 0 13px}#studyBox{display:flex;align-items:start;gap:6px}
 @media(max-width:730px){
  main{max-width:550px;padding:0 16px 16px}header{padding:8px 0 7px}.brand{font-size:1.4rem}.body{margin:16px auto}
  .journey{display:block}.cover{border-radius:8px 8px 0 0}
- .imprint{margin:18px 21px 0;font-size:.69rem}.cover h1{font-size:clamp(2.4rem,9vw,3.65rem);margin:10px 21px 12px;line-height:.99;letter-spacing:-.055em}.cover em{display:inline}
+ .imprint{margin:18px 21px 0;font-size:.875rem}.cover h1{font-size:clamp(2.4rem,9vw,3.65rem);margin:10px 21px 12px;line-height:.99;letter-spacing:-.055em}.cover em{display:block}
  .stub{border-left:0;border-top:1px dashed #aca990;padding:16px 20px}.stub:before,.stub:after{clip-path:none;top:-8px;left:-9px;width:14px;height:14px}.stub:before{clip-path:inset(0 0 0 49%)}.stub:after{left:auto;right:-9px;bottom:auto;clip-path:inset(0 49% 0 0)}
  .cover .print{width:100%}#periods{margin:0 0 12px}#periods button{min-height:37px}
  .stub h2,.stub h1{font-size:1.37rem;margin-bottom:12px}
