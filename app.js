@@ -325,14 +325,52 @@ function boardCutoff(id) {
 'use strict';
 const $=id=>document.getElementById(id);
 const apiEndpoint = document.documentElement.dataset.api || '/api';
-function localGet(k){try{return localStorage.getItem(k)}catch{return null}}
-function localSet(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch{}}
+const lang='en';
+const frag=new URLSearchParams(location.hash.slice(1));
+const qa=frag.get('qa')==='1' || new URLSearchParams(location.search).get('qa')==='1';
+const localName=k=>qa?'qa-'+k:k;
+function localGet(k) {
+  try { return localStorage.getItem(localName(k)); } catch { return null; }
+}
+function localSet(k,v) {
+  const name=localName(k);
+  try {
+    if (v==null) localStorage.removeItem(name);
+    else localStorage.setItem(name,v);
+  } catch {}
+}
 const uuid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
 async function digest(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return Array.from(new Uint8Array(b).slice(0,16),v=>v.toString(16).padStart(2,'0')).join('')}
-const frag=new URLSearchParams(location.hash.slice(1));
+// Static Pages always serves the root. Only the API sees the short code.
+function armFor(id) { return parseInt(id[0],16)<8?'a':'b'; }
+let transfer=null;
+let unavailable=false;
+const shortCode=frag.get('t') || frag.get('s');
+if (shortCode) {
+  const notice=$('inviteMsg');
+  notice.hidden=false;
+  notice.textContent='Opening ticket…';
+  $('journey').inert=true;
+  try {
+    const ticket=await api({op:'resolve',code:shortCode});
+    frag.set('b',ticket.board);
+    if (frag.has('s')) {
+      if (!localGet('lh-edit-'+ticket.board)) transfer=ticket;
+    } else {
+      frag.set('r',ticket.id);
+      frag.set('c',armFor(ticket.id));
+    }
+  } catch(error) {
+    if (error.status===404) frag.set('expired','1');
+    else unavailable=true;
+  } finally {
+    $('journey').inert=false;
+    notice.hidden=true;
+  }
+}
 const validId=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
 const parentStudy=validId(frag.get('p'))?frag.get('p'):null;
-const incoming=frag.get('b');
+const incoming=transfer?.board || frag.get('b');
 let boardId=validId(incoming)||boardCutoff(incoming)?incoming:null;
 const cutoff=boardCutoff(boardId)||annualDate();
 const matchesPeriod = () => !boardId || Boolean(boardCutoff(boardId)) === annual;
@@ -342,7 +380,7 @@ const monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','N
 const dateLabel=()=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(cutoff+'T00:00:00Z'));
 const periodLabel=()=>annual?'2026':'Lifetime';
 const inviter=frag.get('r');
-const ctaArm = id => parseInt(id[0], 16) < 8 ? 'a' : 'b';
+const ctaArm = armFor;
 const prompts = {a:'Guess yours before you tap', b:'Tera kitna hua?'};
 // Only tagged caption links qualify. Exclude our own and legacy invites.
 const incomingArm = frag.get('c');
@@ -351,14 +389,23 @@ const invited = boardId && validId(inviter) && incomingArm === ctaArm(inviter)
 let inviteOpened = false;
 let inviteFinished = false;
 let longCommute = false;
-const lang='en';
-let step=0,days=0,unit='y',result=null,rows=[],joined=null,boardGone=false,showPublish=false,started=false,busy=false,studyId=null;
+let step=0,days=0,unit='y',result=null,rows=[],joined=null,boardGone=false,started=false,busy=false,studyId=null;
 let key=(boardId&&localGet('lh-edit-'+boardId))||uuid(),studyKey=uuid();
 let previousStudy=null;
 try{previousStudy=JSON.parse(localGet('lh-study'))}catch{}
 if(previousStudy?.expires>Date.now()&&validId(previousStudy.key)&&validId(previousStudy.id)){studyKey=previousStudy.key;studyId=previousStudy.id;$('study').checked=true}else localSet('lh-study',null);
 const ownStored=()=>{try{return JSON.parse(localGet('lh-entry-'+boardId))}catch{return null}};
-if(boardId){joined=ownStored();if(joined&&localGet('lh-edit-'+boardId)){result=joined.hours;step=3}else joined=null}
+if (transfer) {
+  joined={...transfer,line:frag.get('line')};
+  result=transfer.hours;
+  step=3;
+} else if (boardId) {
+  joined=ownStored();
+  if (joined && localGet('lh-edit-'+boardId)) {
+    result=joined.hours;
+    step=3;
+  } else joined=null;
+}
 const num=v=>new Intl.NumberFormat('en-IN',{maximumFractionDigits:1}).format(v);
 const show=(id,on)=>{$(id).hidden=!on};
 const humanHours=h=>num(h)+(h===1?' hour':' hours');
@@ -462,9 +509,9 @@ async function api(body, keepalive = false) {
  const res = await fetch(apiEndpoint, {
   method: 'POST',
   headers: {'Content-Type': 'application/json'},
-  body: JSON.stringify({...body, lang}),
+  body: JSON.stringify({...body, lang, qa}),
   cache: 'no-store', keepalive,
-  signal: AbortSignal.timeout(9000)
+  signal: AbortSignal.timeout?.(9000)
  });
  if (!res.ok) {
   const error = new Error('request');
@@ -473,47 +520,174 @@ async function api(body, keepalive = false) {
  }
  return res.json();
 }
+// One row per visible page load. Replayed snapshots merge on the server.
+const visit = uuid();
+const steps = new Set();
+const campaign = new URLSearchParams(location.search).get('utm_source')?.toLowerCase();
+const source = joined ? 'return' : boardId ? 'invite' :
+  ['instagram','whatsapp','facebook','office','train','family'].includes(campaign) ? campaign : 'other';
+const device = /Android/i.test(navigator.userAgent) ? 'android' :
+  /iPhone|iPod|iPad/i.test(navigator.userAgent) ? 'ios' : 'other';
+let visitor;
+let snapshotTimer;
+function mark(stepName) {
+  if (steps.has(stepName)) return;
+  steps.add(stepName);
+  if (steps.has('opened') && !snapshotTimer) snapshotTimer=setTimeout(sendSnapshot,450);
+}
+function beginVisit() {
+  if (document.hidden || visitor) return;
+  const [id, expiry]= (localGet('uk-visitor') || '').split('.');
+  visitor=validId(id) && Number(expiry)>Date.now() ? id : uuid();
+  if (visitor!==id) {
+    localSet('uk-visitor',visitor+'.'+(Date.now()+7*86400000));
+    if (!localGet('uk-visitor')) mark('storage_unavailable');
+  }
+  mark('opened');
+  if (joined) mark('return_ticket');
+}
+let pendingSnapshot=false;
+function sendSnapshot() {
+  clearTimeout(snapshotTimer);
+  snapshotTimer=null;
+  if (!visitor) return;
+  pendingSnapshot=false;
+  api({op:'visit',visit,visitor,source,device,steps:[...steps]},true)
+    .catch(()=>{pendingSnapshot=true});
+}
+window.addEventListener('online',()=>{if(pendingSnapshot) sendSnapshot()});
 let queue=[],timer;
-function log(e){if(queue.length<12)queue.push(e);if(!timer)timer=setTimeout(flush,700)}
-function flush(){clearTimeout(timer);timer=null;if(!queue.length)return;const batch=queue.splice(0);
- fetch(apiEndpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'events',events:batch,lang}),keepalive:true}).catch(()=>{});}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
+function log(e){
+  if (['start','route_done','days_done','finish'].includes(e)) mark(e);
+  if (e==='card') mark('saved');
+  if(queue.length<12)queue.push(e);
+  if(!timer)timer=setTimeout(flush,700);
+}
+function flush(){
+  clearTimeout(timer);timer=null;
+  if(!queue.length)return;
+  const batch=queue.splice(0);
+  api({op:'events',events:batch},true).catch(()=>{});
+}
+document.addEventListener('visibilitychange',()=>{
+  if (document.hidden) {
+    flush();
+    if(snapshotTimer || pendingSnapshot) sendSnapshot();
+  } else beginVisit();
+});
 function inviteLink(arm) {
+  if (arm && /^[0-9a-f]{24}$/.test(joined.code)) {
+    const ticket=new URLSearchParams({t:joined.code});
+    if (studyId) ticket.set('p',studyId);
+    if (qa) ticket.set('qa','1');
+    return location.origin + '/#' + ticket;
+  }
   const fields = new URLSearchParams({b:boardId, r:joined.id, l:lang});
   if (studyId) fields.set('p',studyId);
   if (arm) fields.set('c',arm);
-  return location.origin + location.pathname + '#' + fields;
+  if (qa) fields.set('qa','1');
+  return location.origin + '/#' + fields;
+}
+
+function inviteParts() {
+  const arm = ctaArm(joined.id);
+  return {text:prompts[arm] + ' 🚆', url:inviteLink(arm)};
 }
 
 function caption(withCard = false) {
-  const arm = ctaArm(joined.id);
+  const {text,url} = inviteParts();
   const intro = withCard ? '' : scoreParts(true).join(' ') + '\n\n';
-  return intro + prompts[arm] + ' 🚆\n' + inviteLink(arm);
+  return intro + text + '\n' + url;
 }
-
+// All CTA stages are idempotent. Retry a lost acknowledgement once.
+async function sendStage(event) {
+  try {
+    await api(event,true);
+  } catch (error) {
+    if (error.status && error.status<500) return;
+    setTimeout(()=>api(event,true).catch(()=>{}),900);
+  }
+}
 function shareAttempt() {
   log('share_tap');
-  api({op:'cta1', stage:'share', board:boardId, id:joined.id, arm:ctaArm(joined.id), key},true)
-    .catch(() => {});
+  if (transfer) return;
+  sendStage({op:'cta1',stage:'share',board:boardId,id:joined.id,arm:ctaArm(joined.id),key});
 }
-
+const referral = validId(inviter) && incoming && !localGet('lh-edit-'+incoming)
+  && !localGet('lh-previous-'+incoming+'-'+inviter);
 function recordInvite(stage) {
-  if (!invited || boardId !== incoming || joined || boardGone) return;
-  if (stage === 'open' && (inviteOpened || document.hidden)) return;
-  if (stage === 'finish' && inviteFinished) return;
-  if (stage === 'open') inviteOpened = true;
-  else inviteFinished = true;
-  api({op:'cta1', stage, board:incoming, id:inviter, arm:incomingArm},true)
-    .catch(() => {});
+  if (!referral || boardId!==incoming || joined || boardGone || document.hidden) return;
+  if (stage==='finish' && !matchesPeriod()) return;
+  if (!rows.some(r=>r.id===inviter)) return;
+  if (stage==='open') {
+    if (inviteOpened) return;
+    inviteOpened=true;
+    mark('invite');
+  } else {
+    if (inviteFinished) return;
+    inviteFinished=true;
+    mark('invite_finish');
+  }
+  if (invited) sendStage({op:'cta1', stage, board:incoming, id:inviter, arm:incomingArm});
 }
-document.addEventListener('visibilitychange', () => recordInvite('open'));
+document.addEventListener('visibilitychange',()=>recordInvite('open'));
+
+let directJoins;
+let lastBoardRead=0;
+let openBoardFirst=joined && (frag.get('view')==='group' || (validId(inviter) && inviter!==joined.id));
+function rememberBoard() {
+  if (!joined || !localGet('lh-edit-'+boardId)) return;
+  localSet('uk-recent-board',boardId);
+  localSet('uk-seen-'+boardId,rows.map(r=>r.id).join(','));
+}
+function forgetBoard(id) {
+  if (localGet('uk-recent-board')===id) localSet('uk-recent-board',null);
+  localSet('uk-seen-'+id,null);
+  $('resume').removeAttribute('href');
+}
+async function recentBoard() {
+  const id=localGet('uk-recent-board');
+  if (boardId || !id || !localGet('lh-edit-'+id) || !(validId(id)||boardCutoff(id))) return;
+  const entry=localGet('lh-entry-'+id);
+  if (!entry) return;
+  try {
+    const self=JSON.parse(entry);
+    const period=boardCutoff(id)?'2026':'Lifetime';
+    $('resume').href='#b='+id+'&r='+self.id+'&l=en&view=group'+(qa?'&qa=1':'');
+    $('resumeLabel').textContent=period+' · '+humanHours(self.hours);
+    show('resume',step===0);
+    const {rows:members}=await api({op:'read',board:id});
+    if (boardId || localGet('uk-recent-board')!==id) return;
+    if (!members.some(r=>r.id===self.id)) {
+      forgetBoard(id);
+      show('resume',false);
+      return;
+    }
+    const seen=(localGet('uk-seen-'+id)||'').split(',');
+    const added=members.filter(r=>r.id!==self.id && !seen.includes(r.id)).length;
+    $('resumeAction').textContent=added ? added+' new · See group' : 'See your group';
+  } catch (error) {
+    if (error.status===404 && !boardId) {
+      forgetBoard(id);
+      show('resume',false);
+    }
+  }
+}
+// A fragment navigation alone would leave the old calculator state in place.
+$('resume').onclick=e=>{
+  if(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  history.pushState(null,'',$('resume').href);
+  location.reload();
+};
+window.addEventListener('hashchange',()=>location.reload());
 function chip(parent,value,label,active,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-pressed',String(active));b.addEventListener('click',()=>fn(value));parent.append(b)}
 function drawBoard(){const list=$('rows');list.replaceChildren();let rank=0,last=null;
  rows.forEach((r,i)=>{if(r.hours!==last)rank=i+1;last=r.hours;const li=document.createElement('li'),nm=document.createElement('span'),n=document.createElement('b');
  const who=joined?.id===r.id?'You':(r.nickname||'Rider'+' '+r.id.slice(0,3).toUpperCase());
  nm.textContent=rank+'. '+who+(r.id===inviter&&r.id!==joined?.id?' · '+'Invited you':'');n.textContent=humanHours(r.hours);li.append(nm,n);
  const otherKey=localGet('lh-previous-'+boardId+'-'+r.id);
- if(otherKey){const manage=document.createElement('button');manage.type='button';manage.className='textbtn';manage.textContent='Manage';manage.onclick=()=>{if(joined)localSet('lh-previous-'+boardId+'-'+joined.id,key);key=otherKey;joined={id:r.id,hours:r.hours};localSet('lh-previous-'+boardId+'-'+r.id,null);localSet('lh-edit-'+boardId,key);localSet('lh-entry-'+boardId,JSON.stringify(joined));result=r.hours;step=3;render()};li.append(manage)}list.append(li)});
+ if(otherKey){const manage=document.createElement('button');manage.type='button';manage.className='textbtn';manage.textContent='Manage';manage.onclick=()=>{if(joined)localSet('lh-previous-'+boardId+'-'+joined.id,key);key=otherKey;joined={id:r.id,hours:r.hours};localSet('lh-previous-'+boardId+'-'+r.id,null);localSet('lh-edit-'+boardId,key);localSet('lh-entry-'+boardId,JSON.stringify(joined));result=r.hours;step=3;$('nick').value=r.nickname;render();refresh()};li.append(manage)}list.append(li)});
  const sender=rows.find(r=>r.id===inviter);
  const active=boardId && matchesPeriod();
  if (active && sender && !joined && step===0) {
@@ -528,13 +702,23 @@ function drawBoard(){const list=$('rows');list.replaceChildren();let rank=0,last
    $('inviteMsg').textContent='Your friend invited you to compare hours.';
    show('inviteMsg',true);
  } else show('inviteMsg',false);
- show('board',Boolean(active && rows.length && (joined || result!==null ||
+ show('board',Boolean(active && rows.length && (!joined || rows.length>1) && (joined || result!==null ||
    rows.some(v=>localGet('lh-previous-'+boardId+'-'+v.id)))));
- show('remove',Boolean(active && joined));
+ show('refresh',Boolean(joined || rows.length>1));
+ show('remove',Boolean(active && joined && !transfer));
+ const member=active && joined && rows.some(row=>row.id===joined.id);
+ show('activity',Boolean(member && rows.length>1));
+ if (member && rows.length>1) {
+   const rank=1+rows.filter(row=>row.hours>joined.hours).length;
+   const tied=rows.some(row=>row.id!==joined.id && row.hours===joined.hours);
+   const joinedText=directJoins ? ' · '+directJoins+' joined through your link' : '';
+   $('activity').textContent=(tied?'Tied at #':'#')+rank+' of '+rows.length+joinedText;
+ }
 }
 function render() {
   document.body.dataset.stage = step;
   show('journey', step !== 3);
+  show('resume',step===0 && !boardId && $('resume').hasAttribute('href'));
   const liveYear = cutoff < '2026-12-31';
   $('annual').textContent = liveYear ? '2026 so far' : '2026';
   show('periods', step === 0 && monthWeights(cutoff).length > 0);
@@ -602,7 +786,9 @@ function render() {
   }
   if (annual) explanation+=' Only the selected months count. We include the part of the current month through '+dateLabel()+'.';
   $('math').textContent=explanation;
-  show('studyBox',step===3||!!studyId);
+  show('studyBox',!qa && !transfer && (step===3||!!studyId));
+  show('edit',!transfer);
+  show('reset',!transfer);
   if (step===3) {
     $('edition').textContent=annual?'2026':'Lifetime';
     const [pre,hours,post]=scoreParts();
@@ -618,27 +804,26 @@ function render() {
     }
     $('equiv').textContent=comparison(result);
     $('estimateLabel').textContent=annual?'Estimate · '+dateLabel():'Commute estimate';
-    const published=matchesPeriod() && joined?.hours===result && !boardGone;
-    show('compare',!published&&!showPublish);
-    show('publish',showPublish);
-    show('shared',published&&!showPublish);
-    $('compare').textContent=boardId && matchesPeriod() && !boardGone ? 'Compare with this group' : 'Compare with friends';
-    show('sendCard',!!navigator.canShare && !!navigator.share);
-    if (published&&!showPublish) $('wa').href='https://wa.me/?text='+encodeURIComponent(caption());
+    prepareShare();
+    updateAction();
   }
   drawBoard();
+  // Returning members came for the standings. Keep the ticket close by.
+  if (openBoardFirst && joined && step===3) {
+    if ($('board').nextElementSibling!==$('result')) $('result').before($('board'));
+  } else if ($('board').nextElementSibling===$('result')) {
+    $('feedback').after($('board'));
+  }
 }
 function setPeriod(value) {
   if (busy || annual === value) return;
   annual = value;
-  showPublish = false;
   result = null;
   tell('');
   render();
 }
 $('annual').onclick=()=>setPeriod(true);$('lifetime').onclick=()=>setPeriod(false);
 $('allMonths').onclick=()=>{const weights=monthWeights(cutoff),clear=activeMonths.size===weights.length;activeMonths.clear();if(!clear)weights.forEach((_,i)=>activeMonths.add(i));render()};
-$('cancel').onclick=()=>{showPublish=false;render();$('compare').focus()};
 
 function clearRouteErrors() {
   $('from').setCustomValidity('');
@@ -796,74 +981,197 @@ $('form').onsubmit=e=>{e.preventDefault();start();tell('');
  recordInvite('finish');
  }
  step++;render();announce();};
-$('edit').onclick=()=>{if(busy)return;step=0;showPublish=false;tell('');render();announce()};
-$('reset').onclick=()=>{if(boardId&&joined){localSet('lh-previous-'+boardId+'-'+joined.id,key);localSet('lh-edit-'+boardId,null);localSet('lh-entry-'+boardId,null)}localSet('lh-study',null);location.reload()};
+const options=$('ticketOptions');
+options.addEventListener('click',event=>{
+  if (event.target.closest('button')) options.open=false;
+});
+document.addEventListener('click',event=>{
+  if (options.open && !options.contains(event.target)) options.open=false;
+});
+options.addEventListener('keydown',event=>{
+  if (event.key!=='Escape') return;
+  options.open=false;
+  options.querySelector('summary').focus();
+});
+$('nick').oninput=updateAction;
+$('edit').onclick=()=>{
+  if (busy) return;
+  step=0;
+  openBoardFirst=false;
+  $('shareHelp').textContent='';
+  show('copyText',false);
+  tell('');
+  render();
+  announce();
+};
+$('reset').onclick=()=>{if(busy)return;if(boardId&&joined){forgetBoard(boardId);localSet('lh-previous-'+boardId+'-'+joined.id,key);localSet('lh-edit-'+boardId,null);localSet('lh-entry-'+boardId,null)}localSet('lh-study',null);location.reload()};
+let boardRequest=0;
 async function refresh() {
   const target=boardId;
-  if (!target) return;
+  if (!target || busy || transfer) return;
+  const request=++boardRequest;
   try {
-    const r=await api({op:'read',board:target});
-    if (boardId!==target || busy) return;
+    const r=await api({op:'read',board:target,key:joined?key:undefined});
+    if (boardId!==target || busy || request!==boardRequest) return;
     rows=r.rows;
+    directJoins=r.direct;
+    if (joined && r.code && joined.code!==r.code) {
+      joined.code=r.code;
+      localSet('lh-entry-'+target,JSON.stringify(joined));
+    }
+    if (joined && ticketPublished() && !options.open) {
+      const mine=rows.find(row=>row.id===joined.id);
+      if (mine) $('nick').value=mine.nickname;
+    }
+    lastBoardRead=Date.now();
     boardGone=false;
-    if (joined && !rows.some(v=>v.id===joined.id)) joined=null;
+    if (joined && !rows.some(v=>v.id===joined.id)) {
+      joined=null;
+      forgetBoard(target);
+    }
+    if (joined && step===3 && matchesPeriod()) {
+      rememberBoard();
+      mark('board_view');
+      if (openBoardFirst && frag.get('view')==='group' && !steps.has('resume_group')) {
+        mark('resume_group');
+        history.replaceState(null,'',inviteLink());
+      }
+    }
     render();
+    recordInvite('open');
+    if (steps.has('finish')) recordInvite('finish');
   } catch (e) {
-    if (boardId!==target || busy) return;
+    if (boardId!==target || busy || request!==boardRequest) return;
     if (e.status===404) {
       boardGone=true;
+      forgetBoard(target);
       rows=[];
       joined=null;
       render();
     } else tell('Board unavailable. Your calculator still works.');
   }
 }
+document.addEventListener('visibilitychange',()=>{
+  if (document.hidden || Date.now()-lastBoardRead<15000) return;
+  if (joined && step===3) refresh();
+  else if (!boardId && step===0) recentBoard();
+});
 $('refresh').onclick=refresh;
-$('compare').onclick=()=>{showPublish=true;render();$('nick').focus()};
 let alternateKey;
-$('publishBtn').onclick=async()=>{
-  if (busy) return;
+async function publishTicket() {
+  // An alternate period gets its own board only after the rider opts in.
+  const separate = boardGone || !matchesPeriod();
+  const editKey = separate ? (alternateKey ??= uuid()) : key;
+  const target = !boardId || separate
+    ? (annual ? 'y'+cutoff+'-' : '') + await digest('board:'+editKey)
+    : boardId;
+  openBoardFirst=false;
+  boardRequest++;
+  const parent=target===incoming && referral && !separate ? inviter : undefined;
+  const r=await api({op:'publish',board:target,key:editKey,inviter:parent,period:annual?'2026':'life',
+    hours:result,nickname:$('nick').value.trim(),agreed:true});
+  boardId=target;
+  key=editKey;
+  alternateKey=null;
+  boardGone=false;
+  joined={id:r.id,code:r.code,hours:result,line:currentCopy.line};
+  rows=r.rows;
+  localSet('lh-edit-'+boardId,key);
+  localSet('lh-entry-'+boardId,JSON.stringify(joined));
+  directJoins=r.direct;
+  rememberBoard();
+  mark('joined');
+  history.replaceState(null,'',inviteLink());
+  render();
+}
+$('remove').onclick=async()=>{
+  if (busy || !joined) return;
   busy=true;
-  $('publishBtn').disabled=true;
-  tell('');
+  boardRequest++;
   try {
-    // An alternate period gets its own board only after the rider opts in.
-    const separate = boardGone || !matchesPeriod();
-    const editKey = separate ? (alternateKey ??= uuid()) : key;
-    const target = !boardId || separate
-      ? (annual ? 'y'+cutoff+'-' : '') + await digest('board:'+editKey)
-      : boardId;
-    const r=await api({op:'publish',board:target,key:editKey,period:annual?'2026':'life',
-      hours:result,nickname:$('nick').value.trim(),agreed:true});
-    boardId=target;
-    key=editKey;
-    alternateKey=null;
-    boardGone=false;
-    joined={id:r.id,hours:result,line:currentCopy.line};
-    rows=r.rows;
-    localSet('lh-edit-'+boardId,key);
-    localSet('lh-entry-'+boardId,JSON.stringify(joined));
-    showPublish=false;
-    history.replaceState(null,'',inviteLink());
+    await api({op:'remove',board:boardId,key});
+    localSet('lh-entry-'+boardId,null);
+    localSet('lh-edit-'+boardId,null);
+    forgetBoard(boardId);
+    joined=null;
+    rows=[];
+    key=uuid();
+    directJoins=undefined;
+    $('nick').value='';
+    $('shareHelp').textContent='';
+    show('copyText',false);
     render();
-    $('wa').focus();
-  } catch (e) {
-    tell(e.status===409?'This pilot board is full. You can still save your card.':'Couldn’t add your hours. Tap again to retry.');
+    tell('Your entry was removed.');
+  } catch {
+    tell('Couldn’t remove the entry. Try again.');
+    return;
   } finally {
     busy=false;
-    $('publishBtn').disabled=false;
+    updateAction();
+  }
+  await refresh();
+};
+function whatsAppUrl() {
+  return 'https://wa.me/?text='+encodeURIComponent(caption());
+}
+$('textInvite').onclick=()=>{
+  mark('share_interest');
+  mark('native_unavailable');
+  mark('whatsapp_text');
+  shareAttempt();
+  options.open=false;
+  // Keep the rider's own ticket available in the host's Open in browser menu.
+  // Only the group invitation goes to WhatsApp.
+  if (!transfer && joined.code && device==='android' && /;\s*wv\)/i.test(navigator.userAgent)) {
+    const line=joined.line || currentCopy?.line;
+    history.replaceState(null,'','/#s='+joined.code+(line ? '&line='+encodeURIComponent(line) : '')+(qa ? '&qa=1' : ''));
   }
 };
-$('remove').onclick=async()=>{try{await api({op:'remove',board:boardId,key});localSet('lh-entry-'+boardId,null);localSet('lh-edit-'+boardId,null);joined=null;rows=[];key=uuid();showPublish=false;await refresh();render();tell('Your entry was removed.')}catch{tell('Couldn’t remove the entry. Try again.')}};
-$('wa').onclick=shareAttempt;
-$('copy').onclick=async()=>{log('copy');try{await navigator.clipboard.writeText(inviteLink());tell('Invite link copied.')}catch{$('copyText').textContent=inviteLink();show('copyText',true)}};
+async function copyCaption(message) {
+  try {
+    await navigator.clipboard.writeText(message);
+    return true;
+  } catch {
+    return false;
+  }
+}
+$('copy').onclick=async()=>{
+  if (!joined || result!==joined.hours || !matchesPeriod()) return;
+  const file=prepared?.file;
+  const help=$('shareHelp');
+  show('copyText',false);
+  const message=caption(Boolean(file));
+  const copied=copyCaption(message);
+  let saved=false;
+  if (file) {
+    try {
+      downloadCard(file,'png');
+      saved=true;
+    } catch {
+      // The invite is still usable if downloads are blocked.
+    }
+  }
+  shareAttempt();
+  if (await copied) {
+    mark('copy_link');
+    log('copy');
+    help.textContent=saved ? 'Invite copied. Paste it with your ticket.' : 'Invite copied.';
+  } else {
+    const manual=$('copyText');
+    manual.value=message;
+    show('copyText',true);
+    manual.focus();
+    manual.select();
+    help.textContent='Copy the selected invite.';
+  }
+};
 $('study').onchange=async()=>{const checked=$('study').checked;$('study').disabled=true;
  try{const response=await api({op:checked?'study':'untrack',key:studyKey,adultOptIn:checked,parent:parentStudy});studyId=checked?response.id:null;localSet('lh-study',checked?JSON.stringify({id:studyId,key:studyKey,expires:Date.now()+7*86400000}):null);render()}
  catch{$('study').checked=!checked;tell('Could not update this choice. Try again.')}finally{$('study').disabled=false}};
 const cardPhoto = new Image();
 async function prepareCard() {
   if (!cardPhoto.src || (cardPhoto.complete && !cardPhoto.naturalWidth)) {
-    cardPhoto.src = './local-print.webp';
+    cardPhoto.src = '/local-print.webp';
   }
   await cardPhoto.decode();
   if (step !== 3) throw Error('Result changed');
@@ -935,10 +1243,13 @@ async function prepareCard() {
     for (const side of [40, 1040]) {ctx.beginPath();ctx.arc(side, 950, 17, 0, Math.PI * 2);ctx.fill();}
     ctx.textAlign = 'left';ctx.fillStyle = ink;ctx.font = 'bold 35px sans-serif';
     ctx.fillText('Utrega Kya?', 86, 1006);
+    ctx.font='26px monospace';
+    ctx.fillStyle='#455e60';
+    ctx.fillText('utregakya.xyz',352,1005);
     ctx.textAlign = 'right';
     ctx.font = '29px monospace';
     ctx.fillStyle = '#455e60';
-    ctx.fillText(estimate,994,1005,530);
+    ctx.fillText(estimate,994,1005,400);
     ctx.restore();
   };
   draw();
@@ -1019,17 +1330,155 @@ $('movie').onclick = async () => {
     button.textContent = 'Save video';
   }
 };
-$('sendCard').onclick=async()=>{
+// Prepare the image locally while the rider reads the result. A group is
+// created only after an explicit tap, never just for viewing the ticket.
+let prepared;
+function prepareShare() {
+  const id=periodLabel()+'-'+result;
+  if (prepared?.id===id) return;
+  const current={id,ready:false};
+  prepared=current;
+  blobCard().then(blob=>{
+    if (current!==prepared) return;
+    current.file=new File([blob],'utrega-kya.png',{type:'image/png'});
+    current.native=Boolean(ticketPayload(current.file,{text:'Ticket',url:location.origin+'/'}));
+  }).catch(()=>{
+    current.native=false;
+  }).finally(()=>{
+    if (current!==prepared) return;
+    if (step!==3) {
+      prepared=null;
+      return;
+    }
+    current.ready=true;
+    updateAction();
+  });
+}
+
+function ticketPublished() {
+  return matchesPeriod() && joined?.hours===result && !boardGone;
+}
+
+// An invitee joins voluntarily. Joining alone never launches the share sheet.
+function joiningGroup() {
+  return boardId && matchesPeriod() && !boardGone && !ticketPublished();
+}
+
+function updateAction() {
+  const published=ticketPublished();
+  const join=joiningGroup();
+  const share=$('sendCard');
+  const linkOnly=prepared.ready && !prepared.native;
+  const directLink=published && linkOnly;
+  show('sendCard',!directLink);
+  show('textInvite',directLink);
+  if (directLink) $('textInvite').href=whatsAppUrl();
+  share.disabled=busy || (!join && !prepared.ready);
+  share.classList.toggle('join',Boolean(join));
+  let label=linkOnly ? 'Share on WhatsApp' : 'Share my ticket';
+  if (join) label=joined ? 'Update my hours' : 'Join group';
+  $('actionLabel').textContent=label;
+  show('nickname',!published);
+  show('copy',published && prepared.ready);
+  $('copy').textContent=prepared.file ? 'Save ticket & copy invite' : 'Copy invite';
+  const note=$('audience');
+  const details=$('nick').value.trim() ? 'hours and nickname' : 'hours';
+  const disclosure=published ? '' : 'Anyone with the link sees your '+details+'.';
+  let hint='';
+  if (linkOnly && !join) {
+    hint=device==='android' && prepared.file
+      ? 'Link only here. Open in Chrome or Brave to include the image.'
+      : 'Shares your hours and link only.';
+  }
+  note.textContent=[disclosure,hint].filter(Boolean).join(' ');
+  show('audience',Boolean(note.textContent));
+}
+function ticketPayload(file,{text,url}) {
+  if (!navigator.share || !navigator.canShare) return null;
+  const files=[file];
   try {
-    const original=joined;
-    const f=new File([await blobCard()],'utrega-kya.png',{type:'image/png'});
-    if (original!==joined || step!==3 || result!==joined.hours) return;
-    const data={files:[f],text:caption(true)};
-    if (!navigator.canShare(data)) throw Error('unsupported');
+    if (!navigator.canShare({files})) return null;
+    const full={files,text,url};
+    if (navigator.canShare(full)) return full;
+    const combined={files,text:text+'\n'+url};
+    return navigator.canShare(combined) ? combined : null;
+  } catch {
+    return null;
+  }
+}
+
+async function shareTicket() {
+  const data=prepared.file && ticketPayload(prepared.file,inviteParts());
+  if (!data) {
+    prepared.native=false;
+    updateAction();
+    // The saved ticket has a real WhatsApp link even if the first save
+    // took too long to open a new window directly from the tap.
+    if (navigator.userActivation?.isActive!==false) $('textInvite').click();
+    return;
+  }
+  // A slow first save can outlast the browser's permission to open sharing.
+  // Keep the confirmed link and reuse it synchronously on the next tap.
+  if (navigator.userActivation?.isActive===false) {
+    tell('Your ticket is ready. Tap Share again.');
+    return;
+  }
+  try {
+    mark('native_attempt');
     shareAttempt();
     await navigator.share(data);
-  } catch (e) {
-    if (e.name!=='AbortError') tell('Use the WhatsApp link above and save the card separately.');
+    mark('native_handoff');
+  } catch (error) {
+    if (error.name==='AbortError') {
+      mark('native_cancel');
+      return;
+    }
+    mark('native_failure');
+    if (error.name==='NotAllowedError' && !prepared.retried) {
+      prepared.retried=true;
+      tell('Your ticket is ready. Tap Share again.');
+      return;
+    }
+    prepared.native=false;
+    tell('Couldn’t share the image. You can share the link instead.');
+  }
+}
+
+$('sendCard').onclick=async()=>{
+  if (busy || step!==3) return;
+  const join=joiningGroup();
+  if (!join && !prepared?.ready) return;
+  busy=true;
+  options.open=false;
+  $('sendCard').disabled=true;
+  $('nick').disabled=true;
+  $('shareHelp').textContent='';
+  show('copyText',false);
+  tell('');
+  if (!join) mark('share_interest');
+  try {
+    if (!ticketPublished()) {
+      $('actionLabel').textContent=join ? 'Saving…' : 'Preparing…';
+      await publishTicket();
+    }
+    if (join) {
+      $('board').scrollIntoView({block:'nearest'});
+    } else {
+      await shareTicket();
+    }
+  } catch (error) {
+    if (error.status===409) tell('This group is full. You can still save your ticket.');
+    else if (error.status===404) {
+      boardGone=true;
+      rows=[];
+      joined=null;
+      render();
+      tell('This group has expired. You can share a new ticket.');
+    } else tell('Couldn’t prepare your ticket. Tap again to retry.');
+  } finally {
+    busy=false;
+    $('nick').disabled=false;
+    updateAction();
   }
 };
 let announcement = null;
@@ -1080,4 +1529,18 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) stopSpeech();
 });
 render();refresh();
+if(frag.has('expired') || unavailable) {
+  const notice=$('inviteMsg');
+  notice.textContent=unavailable ? 'Couldn’t load this invite. ' : 'This invite expired. You can still calculate your hours.';
+  if (unavailable) {
+    const retry=document.createElement('button');
+    retry.className='textbtn';
+    retry.textContent='Try again';
+    retry.onclick=()=>location.reload();
+    notice.append(retry);
+  }
+  notice.hidden=false;
+}
+beginVisit();
+recentBoard();
 recordInvite('open');

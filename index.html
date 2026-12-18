@@ -11,8 +11,8 @@
   <meta name="description" content="How many hours have you spent on Mumbai locals? Get your ticket and compare with friends.">
   <meta property="og:title" content="Utrega Kya? · Mumbai locals">
   <meta property="og:description" content="How many hours have you spent on Mumbai locals?">
-  <link rel="stylesheet" href="./style.css?v=11">
-  <script defer src="./app.js?v=11"></script>
+  <link rel="stylesheet" href="./style.css?v=19">
+  <script type="module" src="./app.js?v=19"></script>
 </head>
 <body>
   <main>
@@ -22,6 +22,10 @@
     </header>
     <p class="small" id="audioHelp" role="status" hidden>Voice unavailable on this device. <a href="https://www.youtube.com/watch?v=0JLjIpp-Gms" target="_blank" rel="noreferrer">Hear a station recording</a></p>
     <div class="body">
+      <a id="resume" hidden>
+        <strong id="resumeLabel"></strong>
+        <span id="resumeAction">See your group</span>
+      </a>
       <p id="inviteMsg" class="invite" hidden></p>
       <div id="journey" class="ticket journey">
         <div class="cover">
@@ -79,7 +83,7 @@
         </div>
       </div>
       <section id="result" hidden>
-        <article class="ticket keepsake">
+        <article id="personal" class="ticket keepsake">
           <div class="tickethead"><b>Mumbai Local</b><span class="date" id="edition"></span></div>
           <div class="ticketbody">
         <h1 id="score"></h1>
@@ -88,33 +92,37 @@
           <div class="scenery"><img class="print" src="./local-print.webp" width="1090" height="363" alt=""></div>
           <div class="ticketfoot"><b>Utrega Kya?</b><span id="estimateLabel"></span></div>
         </article>
+        <details id="ticketOptions">
+          <summary aria-label="Ticket options" title="Ticket options"><span aria-hidden="true">•••</span></summary>
+          <div class="optionsPanel">
+            <label id="nickname">Nickname (optional)<input id="nick" maxlength="24" autocomplete="off"></label>
+            <button type="button" id="edit">Edit answers</button>
+            <button type="button" id="save">Save ticket</button>
+            <button type="button" id="movie" hidden>Save video</button>
+            <button type="button" id="copy" hidden>Save ticket &amp; copy invite</button>
+            <button type="button" id="reset">Start another ticket</button>
+            <button type="button" id="remove" hidden>Remove from group</button>
+          </div>
+        </details>
         <div id="choices">
-          <button class="primary" id="compare" type="button">Compare with friends</button>
-          <button type="button" id="save" class="textbtn">Save ticket</button>
-          <button type="button" id="movie" class="textbtn" hidden>Save video</button>
-        </div>
-        <section id="publish" hidden>
-          <label>Nickname (optional)<input id="nick" maxlength="24" autocomplete="off"></label>
-          <p class="small">Adults only. Anyone with the link can see your nickname and hours.</p>
-          <button class="primary" id="publishBtn" type="button">Add my hours</button>
-          <button class="textbtn" id="cancel" type="button">Cancel</button>
-        </section>
-        <div id="shared" hidden>
-          <a class="primary" id="wa" rel="noreferrer" target="_blank">Share on WhatsApp</a>
-          <button type="button" id="copy" class="textbtn">Copy invite link</button>
-          <button type="button" id="sendCard" class="textbtn" hidden>Share card and message</button>
-          <p id="copyText" class="small" hidden></p>
-        </div>
-        <div class="minor">
-          <button id="edit" class="textbtn" type="button">Edit answers</button>
-          <button id="reset" class="textbtn" type="button">Start another ticket</button>
+          <button type="button" id="sendCard" class="primary" aria-describedby="audience" disabled>
+            <span class="shareIcon" aria-hidden="true"></span>
+            <span id="actionLabel">Share my ticket</span>
+          </button>
+          <a id="textInvite" class="primary" aria-describedby="audience" target="_blank" rel="noopener noreferrer" hidden>
+            <span class="shareIcon" aria-hidden="true"></span>
+            Share on WhatsApp
+          </a>
+          <p id="audience" class="small" hidden></p>
+          <p id="shareHelp" class="small" role="status"></p>
+          <textarea id="copyText" rows="4" readonly aria-label="Caption and group link" hidden></textarea>
         </div>
       </section>
       <p role="status" id="feedback" hidden></p>
       <section id="board" hidden>
         <div class="boardhead"><h2 id="boardTitle"></h2><button type="button" id="refresh" class="textbtn">Refresh</button></div>
+        <p id="activity" role="status" hidden></p>
         <ol id="rows"></ol>
-        <button type="button" id="remove" class="textbtn" hidden>Remove my entry</button>
       </section>
     </div>
     <footer>
@@ -125,7 +133,9 @@
         <p>The announcement uses your device’s voice. <a href="https://freesound.org/people/chhavi/sounds/566506/" target="_blank" rel="noreferrer">Hear Churchgate as recorded by chhavi</a>.</p>
       </details>
       <details><summary>Privacy</summary>
-        <p>Your stations and schedule stay on this device. We count steps, results and share attempts in daily totals. For seven days after you share, we count whether your invitation led to an open and a completed calculation. We store that status with your entry. Joining a board makes your hours and optional nickname visible to anyone with its link. Boards expire after 30 days of inactivity. Remove your own entry from this browser.</p>
+        <p>Your stations and schedule stay on this device. We use random browser codes that reset every seven days to count visits, sources, device types and steps. We use seven days of visit history and keep daily totals.</p>
+        <p>Sharing adds your hours and optional nickname to a group visible to anyone with the link. Joining a friend’s group is optional. You can remove your entry from this browser. Groups expire after 30 days of inactivity.</p>
+        <p>You can see how many riders joined through your link. For seven days we count whether an invitation led to an open and a result.</p>
         <label id="studyBox" hidden><input id="study" type="checkbox">Optional adult study. Count this result and onward invites for seven days. Untick to withdraw.</label>
       </details>
     </footer>

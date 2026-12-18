@@ -5,7 +5,7 @@ button,input{font:inherit;color:inherit}button{background:none;border:0;padding:
 :focus-visible{outline:3px solid var(--rust);outline-offset:3px}h1:focus{outline:0}
 h1,h2,p{margin:0}small{font-size:inherit}
 main{max-width:1060px;margin:0 auto;padding:0 clamp(18px,4vw,48px) 24px}
-header,footer,.tickethead,.ticketfoot,.nav,.boardhead,#choices,.minor{display:flex;align-items:center}
+header,footer,.tickethead,.ticketfoot,.nav,.boardhead{display:flex;align-items:center}
 header{justify-content:space-between;padding:24px 1px 20px;border-bottom:1px solid #a4b9b3}
 .brand{display:inline-flex;align-items:center;gap:12px;text-decoration:none;font:700 1.55rem/1 var(--sans);letter-spacing:-.07em}
 .mark{width:28px;height:24px;display:inline-block;position:relative;background:var(--ink);border-radius:4px;transform:rotate(-9deg)}
@@ -107,11 +107,34 @@ body[data-stage="3"] .body{max-width:503px;margin-top:clamp(22px,4vh,52px)}
 .ticketfoot{justify-content:space-between;position:relative;gap:8px;padding:12px 26px;border-top:1px dashed #999e8d}
 .ticketfoot b{font-weight:750;font-size:.95rem;letter-spacing:-.055em}.ticketfoot span{font-size:.71rem;letter-spacing:0;color:var(--quiet)}
 .ticketfoot:before,.ticketfoot:after{width:14px;height:14px;top:-8px;left:-9px}.ticketfoot:after{left:auto;right:-9px}
-#choices{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 20px;margin-top:19px}#choices .primary{flex-basis:100%}
-.minor{justify-content:center;gap:15px;flex-wrap:wrap}.minor button{font-size:.84rem;color:var(--quiet)}
-#publish,#shared,#board{border:1px solid #aabbb3;padding:14px 16px;margin:10px 0;border-radius:5px;background:#edf3ef}
-#publish input{margin:6px 0}#publish p{margin:5px 0 12px}#publish .primary{margin-right:14px}
-#shared>*{margin-right:14px}
+#result{position:relative}
+#result .tickethead{padding-right:38px}
+#ticketOptions{position:absolute;top:4px;right:10px;width:auto;z-index:2}
+#ticketOptions summary{display:grid;place-items:center;list-style:none;min-width:44px;min-height:44px;padding:0;border-radius:50%;font-size:1rem;letter-spacing:1px}
+#ticketOptions summary::-webkit-details-marker{display:none}
+#ticketOptions[open] summary,#ticketOptions summary:hover{background:#163d4310}
+.optionsPanel{position:absolute;right:0;top:100%;width:min(254px,78vw);max-height:65vh;overflow:auto;background:#fffaf0;padding:6px;border:1px solid #c7bfa6;border-radius:10px;box-shadow:0 10px 30px #193b4033}
+.optionsPanel button{display:block;text-decoration:none;width:100%;text-align:left;min-height:44px;padding:8px 12px;border-radius:6px;font-size:.93rem}
+.optionsPanel button:hover{background:#edf3ef}
+#nickname{display:block;margin:6px 12px 7px;font-size:.87rem;color:var(--quiet)}
+#nick{margin-top:5px}
+#remove{color:var(--rust)}
+#choices{margin-top:18px;text-align:center}
+#sendCard,#textInvite{width:100%;min-height:52px;gap:12px;font-size:1.08rem;border-radius:8px}
+.shareIcon{position:relative;width:17px;height:10px;border:2px solid;border-top:none;border-radius:0 0 3px 3px;margin-top:8px}
+.shareIcon::before,.shareIcon::after{content:"";position:absolute;left:50%;top:-8px}
+.shareIcon::before{width:2px;height:12px;background:currentColor;transform:translateX(-50%)}
+.shareIcon::after{width:7px;height:7px;border-left:2px solid;border-top:2px solid;transform:translateX(-50%) rotate(45deg)}
+#sendCard.join .shareIcon{display:none}
+#audience,#shareHelp:not(:empty){margin:9px auto 0;text-wrap:balance}
+#shareHelp:empty{display:none}
+#copyText{width:100%;margin-top:10px;padding:10px;font:1rem/1.35 var(--sans);color:var(--ink);background:#fff;border:1px solid var(--line)}
+#board{border:1px solid #aabbb3;padding:14px 16px;margin:16px 0 10px;border-radius:5px;background:#edf3ef}
+#activity{margin:2px 0 10px;color:var(--rust);font-size:.94rem}
+#resume{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;column-gap:10px;padding:12px 15px;background:var(--paper);border:1px dashed var(--quiet);border-radius:6px;margin:0 auto 14px;text-decoration:none;font-size:.94rem;max-width:610px}
+#resumeAction{color:var(--rust);text-decoration:underline;text-underline-offset:3px}
+#board:has(+ #result){max-height:46vh;overflow:auto;margin:0 0 14px}
+
 .boardhead{justify-content:space-between;gap:8px}.boardhead h2{margin:0;font-size:1.3rem}#rows{list-style:none;margin:0;padding:0}#rows li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-top:1px solid #adbbb3}#rows span,#copyText{overflow-wrap:anywhere}#rows b{white-space:nowrap}
 .invite,#feedback,#audioHelp{padding:10px 13px;margin:10px 0;background:#f2f6f3;border-left:3px solid var(--rust)}.invite{margin-bottom:14px;font-size:.9rem}
 footer{max-width:100%;border-top:1px solid #adbfba;gap:0 23px;flex-wrap:wrap;align-items:flex-start;color:var(--quiet);font-size:.875rem;padding:9px 0}summary{min-height:42px;padding:10px 0}details[open]{width:100%}details p{margin:9px 0 13px}#studyBox{display:flex;align-items:start;gap:6px}
@@ -126,11 +149,21 @@ footer{max-width:100%;border-top:1px solid #adbfba;gap:0 23px;flex-wrap:wrap;ali
  body[data-stage="1"] .cover h1,body[data-stage="2"] .cover h1,body[data-stage="1"] .cover .imprint,body[data-stage="2"] .cover .imprint{display:none}
  body[data-stage="3"] .body{margin-top:16px}.tickethead{margin:0 20px;padding-top:14px}.ticketbody{padding:17px 18px 15px}.ticketfoot{padding:11px 20px}
  #choices{margin-top:14px}
+ #ticketOptions{right:6px;top:2px}
 }
 @media(max-width:358px),(max-width:730px) and (max-height:700px){
  main{padding-inline:12px}header{padding:3px 0}.body{margin:10px auto}.imprint{margin-top:12px}.cover h1{font-size:2.15rem;margin:7px 17px 8px}.stub{padding:12px 15px}.stub h2{margin-bottom:7px}
  .cover .print{height:84px;object-fit:cover;object-position:55% 56%}.coverage{margin-top:6px}
  #periods{margin-bottom:8px}#periods button{min-height:34px}.route label{gap:5px}
  .ticketbody{padding-top:12px}#equiv{margin-top:10px}.ticketfoot span{font-size:.66rem}#score strong.long{font-size:2.7rem}
+}
+@media(max-width:730px) and (max-height:630px){
+ body[data-stage="3"] .body{margin-top:10px}
+ .ticketbody{padding:10px 14px}
+ #score strong:not(.long){font-size:3.8rem}
+ #equiv{font-size:1rem;line-height:1.25}
+ .scenery .print{height:clamp(62px,13vh,82px);object-fit:cover;object-position:50% 60%}
+ .ticketfoot{padding:8px 16px}
+ #choices{margin-top:10px}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;scroll-behavior:auto!important}}
