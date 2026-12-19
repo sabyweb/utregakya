@@ -342,6 +342,14 @@ function localSet(k,v) {
 const uuid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
 async function digest(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return Array.from(new Uint8Array(b).slice(0,16),v=>v.toString(16).padStart(2,'0')).join('')}
 // Static Pages always serves the root. Only the API sees the short code.
+const session=(()=>{
+  const name=localName('uk-tab');
+  try {
+    const id=sessionStorage.getItem(name) || uuid();
+    sessionStorage.setItem(name,id);
+    return id;
+  } catch { return uuid(); }
+})();
 function armFor(id) { return parseInt(id[0],16)<8?'a':'b'; }
 let transfer=null;
 let unavailable=false;
@@ -386,6 +394,7 @@ const prompts = {a:'Guess yours before you tap', b:'Tera kitna hua?'};
 const incomingArm = frag.get('c');
 const invited = boardId && validId(inviter) && incomingArm === ctaArm(inviter)
   && !localGet('lh-edit-'+boardId) && !localGet('lh-previous-'+boardId+'-'+inviter);
+let receipt;
 let inviteOpened = false;
 let inviteFinished = false;
 let longCommute = false;
@@ -412,8 +421,10 @@ const humanHours=h=>num(h)+(h===1?' hour':' hours');
 function tell(msg){$('feedback').textContent=msg;show('feedback',!!msg)}
 // The punchline belongs to the personal result. Remember it across edits.
 const recentTickets = new Map();
+const ticketCache=qa?'qa-lh-lines-v2':'lh-lines-v2';
+const storyCache=qa?'qa-uk-stories':'uk-stories';
 try {
-  const saved = JSON.parse(sessionStorage.getItem('lh-lines-v2'));
+  const saved = JSON.parse(sessionStorage.getItem(ticketCache));
   if (Array.isArray(saved)) {
     for (const entry of saved.slice(-40)) {
       if (Array.isArray(entry)) recentTickets.set(entry[0], entry[1]);
@@ -423,35 +434,33 @@ try {
   // In private browsers the in-memory history still works.
 }
 
-function preferredLine(hours, names) {
-  // Mix the minutes first so regular changes to the commute don't step
-  // through a repeating sequence such as 53, 66, 79 and 92.
-  const mixed = Math.imul(Math.round(hours * 60), 0x9e3779b1);
-  const seed = (mixed ^ (mixed >>> 16)) >>> 0;
-  return names[seed % names.length];
+// A fresh draw for each new result. Only story names persist between tabs.
+function chooseStory(names, recent) {
+  const last=recent.at(-1);
+  const unseen=names.filter(name=>!recent.includes(name));
+  const pool=unseen.length ? unseen : names.filter(name=>!recent.slice(-Math.floor(names.length/2)).includes(name));
+  const fresh=pool.filter(name=>!themes[last] || themes[last]!==themes[name]);
+  const choices=fresh.length ? fresh : pool;
+  return choices[Math.floor(Math.random()*choices.length)];
 }
 
-function ticketLine(hours, names, key) {
-  const saved = matchesPeriod() && joined?.hours === hours && names.includes(joined.line) ? joined.line : null;
-  const known = recentTickets.get(key);
-  if (names.includes(known) && (!saved || known === saved)) return known;
+function ticketLine(hours,names,key) {
+  const restored=matchesPeriod() && joined?.hours===hours;
+  const saved=restored && names.includes(joined.line) ? joined.line : null;
+  const known=recentTickets.get(key);
+  if (names.includes(known) && (!saved || known===saved)) return known;
 
-  const recent = [...recentTickets.values()];
-  const last = currentCopy?.line || recent.at(-1);
-  const freshTopic = names.filter(name => name !== last &&
-    !(themes[last] && themes[last] === themes[name]));
-  const unused = freshTopic.filter(name => !recent.includes(name));
-  const avoid = recent.slice(-Math.floor(names.length / 2));
-  const pool = unused.length ? unused : freshTopic.filter(name => !avoid.includes(name));
-  const preferred = highlights[hours] || preferredLine(hours, names);
-  const pick = saved || (pool.includes(preferred) ? preferred : preferredLine(hours, pool));
-  recentTickets.set(key, pick);
-  if (recentTickets.size > 40) recentTickets.delete(recentTickets.keys().next().value);
+  let recent=[...recentTickets.values()];
   try {
-    sessionStorage.setItem('lh-lines-v2', JSON.stringify([...recentTickets]));
-  } catch {
-    // The current page can still use the same choice for every export.
-  }
+    const history=JSON.parse(localStorage.getItem(storyCache));
+    if (Array.isArray(history)) recent=history.slice(-16).filter(name=>Object.hasOwn(stories,name));
+  } catch {}
+  const legacy=restored && names.includes(highlights[hours]) ? highlights[hours] : null;
+  const pick=saved || legacy || chooseStory(names,recent);
+  recentTickets.set(key,pick);
+  if (recentTickets.size>40) recentTickets.delete(recentTickets.keys().next().value);
+  try { sessionStorage.setItem(ticketCache,JSON.stringify([...recentTickets])); } catch {}
+  try { localStorage.setItem(storyCache,JSON.stringify([...recent,pick].slice(-16))); } catch {}
   return pick;
 }
 
@@ -509,7 +518,7 @@ async function api(body, keepalive = false) {
  const res = await fetch(apiEndpoint, {
   method: 'POST',
   headers: {'Content-Type': 'application/json'},
-  body: JSON.stringify({...body, lang, qa}),
+  body: JSON.stringify({...body, lang, qa, session}),
   cache: 'no-store', keepalive,
   signal: AbortSignal.timeout?.(9000)
  });
@@ -552,26 +561,16 @@ function sendSnapshot() {
   snapshotTimer=null;
   if (!visitor) return;
   pendingSnapshot=false;
-  api({op:'visit',visit,visitor,source,device,steps:[...steps]},true)
+  api({op:'visit',visit,visitor,source,device,receipt,steps:[...steps]},true)
     .catch(()=>{pendingSnapshot=true});
 }
 window.addEventListener('online',()=>{if(pendingSnapshot) sendSnapshot()});
-let queue=[],timer;
 function log(e){
-  if (['start','route_done','days_done','finish'].includes(e)) mark(e);
+  mark(e);
   if (e==='card') mark('saved');
-  if(queue.length<12)queue.push(e);
-  if(!timer)timer=setTimeout(flush,700);
-}
-function flush(){
-  clearTimeout(timer);timer=null;
-  if(!queue.length)return;
-  const batch=queue.splice(0);
-  api({op:'events',events:batch},true).catch(()=>{});
 }
 document.addEventListener('visibilitychange',()=>{
   if (document.hidden) {
-    flush();
     if(snapshotTimer || pendingSnapshot) sendSnapshot();
   } else beginVisit();
 });
@@ -628,7 +627,7 @@ function recordInvite(stage) {
     inviteFinished=true;
     mark('invite_finish');
   }
-  if (invited) sendStage({op:'cta1', stage, board:incoming, id:inviter, arm:incomingArm});
+  if (invited && receipt) sendStage({op:'cta1', stage, visit, receipt, board:incoming, id:inviter, arm:incomingArm});
 }
 document.addEventListener('visibilitychange',()=>recordInvite('open'));
 
@@ -1004,15 +1003,17 @@ $('edit').onclick=()=>{
   render();
   announce();
 };
-$('reset').onclick=()=>{if(busy)return;if(boardId&&joined){forgetBoard(boardId);localSet('lh-previous-'+boardId+'-'+joined.id,key);localSet('lh-edit-'+boardId,null);localSet('lh-entry-'+boardId,null)}localSet('lh-study',null);location.reload()};
+$('reset').onclick=()=>{if(busy)return;if(boardId&&joined){forgetBoard(boardId);localSet('lh-previous-'+boardId+'-'+joined.id,key);localSet('lh-edit-'+boardId,null);localSet('lh-entry-'+boardId,null)}localSet('lh-study',null);try{sessionStorage.removeItem(ticketCache)}catch{}location.reload()};
 let boardRequest=0;
 async function refresh() {
   const target=boardId;
   if (!target || busy || transfer) return;
   const request=++boardRequest;
   try {
-    const r=await api({op:'read',board:target,key:joined?key:undefined});
+    const referralInfo=referral && target===incoming && !joined ? {visit,inviter,arm:invited?incomingArm:null} : {};
+    const r=await api({op:'read',board:target,key:joined?key:undefined,...referralInfo});
     if (boardId!==target || busy || request!==boardRequest) return;
+    if (r.receipt) receipt=r.receipt;
     rows=r.rows;
     directJoins=r.direct;
     if (joined && r.code && joined.code!==r.code) {
@@ -1084,6 +1085,27 @@ async function publishTicket() {
   history.replaceState(null,'',inviteLink());
   render();
 }
+$('rotate').onclick=async()=>{
+  if (busy || !joined?.code || transfer) return;
+  if (!confirm('Replace your short invite link? The old short link will stop working. Current members keep access.')) return;
+  busy=true;
+  boardRequest++;
+  updateAction();
+  try {
+    const next=await api({op:'rotate',board:boardId,key,code:joined.code});
+    joined.code=next.code;
+    localSet('lh-entry-'+boardId,JSON.stringify(joined));
+    show('copyText',false);
+    $('copyText').value='';
+    history.replaceState(null,'',inviteLink());
+    tell('Link replaced. Share your ticket to send the new link.');
+  } catch (error) {
+    tell(error.status===429 ? 'Please wait a minute and try again.' : 'Couldn’t confirm the new link. Try again.');
+  } finally {
+    busy=false;
+    updateAction();
+  }
+};
 $('remove').onclick=async()=>{
   if (busy || !joined) return;
   busy=true;
@@ -1380,6 +1402,7 @@ function updateAction() {
   $('actionLabel').textContent=label;
   show('nickname',!published);
   show('copy',published && prepared.ready);
+  show('rotate',published && !transfer && Boolean(joined?.code));
   $('copy').textContent=prepared.file ? 'Save ticket & copy invite' : 'Copy invite';
   const note=$('audience');
   const details=$('nick').value.trim() ? 'hours and nickname' : 'hours';
@@ -1467,7 +1490,8 @@ $('sendCard').onclick=async()=>{
       await shareTicket();
     }
   } catch (error) {
-    if (error.status===409) tell('This group is full. You can still save your ticket.');
+    if (error.status===429) tell('Please wait a minute and try again.');
+    else if (error.status===409) tell('This group is full. You can still save your ticket.');
     else if (error.status===404) {
       boardGone=true;
       rows=[];

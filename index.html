@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" data-api="https://mumbai-local-hours.amusingislet6.chatgpt.site/api">
 <head>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; connect-src https://mumbai-local-hours.amusingislet6.chatgpt.site">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; connect-src https://mumbai-local-hours.amusingislet6.chatgpt.site">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#dfebe7">
@@ -12,7 +12,7 @@
   <meta property="og:title" content="Utrega Kya? · Mumbai locals">
   <meta property="og:description" content="How many hours have you spent on Mumbai locals?">
   <link rel="stylesheet" href="./style.css?v=19">
-  <script type="module" src="./app.js?v=19"></script>
+  <script type="module" src="./app.js?v=20"></script>
 </head>
 <body>
   <main>
@@ -101,6 +101,7 @@
             <button type="button" id="movie" hidden>Save video</button>
             <button type="button" id="copy" hidden>Save ticket &amp; copy invite</button>
             <button type="button" id="reset">Start another ticket</button>
+            <button type="button" id="rotate" hidden>Replace invite link</button>
             <button type="button" id="remove" hidden>Remove from group</button>
           </div>
         </details>
@@ -133,7 +134,7 @@
         <p>The announcement uses your device’s voice. <a href="https://freesound.org/people/chhavi/sounds/566506/" target="_blank" rel="noreferrer">Hear Churchgate as recorded by chhavi</a>.</p>
       </details>
       <details><summary>Privacy</summary>
-        <p>Your stations and schedule stay on this device. We use random browser codes that reset every seven days to count visits, sources, device types and steps. We use seven days of visit history and keep daily totals.</p>
+        <p>Your stations and schedule stay on this device. This browser remembers recent punchlines to avoid repeats. We use short-lived, coded request counts to prevent spam. We use random browser codes that reset every seven days to count visits, sources, device types and steps. We use seven days of visit history and keep daily totals.</p>
         <p>Sharing adds your hours and optional nickname to a group visible to anyone with the link. Joining a friend’s group is optional. You can remove your entry from this browser. Groups expire after 30 days of inactivity.</p>
         <p>You can see how many riders joined through your link. For seven days we count whether an invitation led to an open and a result.</p>
         <label id="studyBox" hidden><input id="study" type="checkbox">Optional adult study. Count this result and onward invites for seven days. Untick to withdraw.</label>
